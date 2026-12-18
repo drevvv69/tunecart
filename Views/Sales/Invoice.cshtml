@@ -1,0 +1,92 @@
+@model TuneCartASP.Models.SalesTransaction
+@{
+    ViewData["Title"] = $"Invoice {Model.InvoiceNumber}";
+    var grossTotal = Model.TotalAmount;
+    var netAmount = decimal.Round(grossTotal / 1.12m, 2, MidpointRounding.AwayFromZero);
+    var vatAmount = grossTotal - netAmount;
+    string ShortInvoiceReference(string invoiceNumber)
+    {
+        var separator = invoiceNumber.IndexOf('-');
+        var prefix = separator >= 0 ? invoiceNumber[..separator] : "INV";
+        var body = separator >= 0 ? invoiceNumber[(separator + 1)..] : invoiceNumber;
+        var reference = body.Length >= 8 && body.Take(8).All(character => char.IsDigit(character))
+            ? body[..8]
+            : body[..Math.Min(8, body.Length)];
+        return $"#{prefix.ToUpperInvariant()}-{reference.ToUpperInvariant()}";
+    }
+}
+<style>
+    body { background:#EAEDED; }
+    .tc-invoice { max-width:900px; margin:0 auto; padding:clamp(20px,4vw,36px); background:#fff; border:1px solid #D5D9D9; border-radius:12px; }
+    .tc-invoice-header { padding:24px; color:#fff; background:#131921; border-radius:12px; }
+    .tc-invoice-header h1 { color:#F5B82E; }
+    .tc-invoice-table { width:100%; table-layout:fixed; }
+    .tc-invoice-table th, .tc-invoice-table td { overflow-wrap:anywhere; }
+    .tc-tabular { font-variant-numeric:tabular-nums; }
+    .tc-invoice-currency { text-align:right; font-variant-numeric:tabular-nums; }
+    .tc-invoice-summary { max-width:360px; margin-left:auto; }
+    @@media print {
+        body { background:#fff !important; }
+        .tc-invoice { max-width:none; border:0; border-radius:0; padding:0; }
+        .tc-invoice-actions, .tc-invoice-screen-only, .tc-site-page > footer, .tc-store-header, .tc-commerce-footer { display:none !important; }
+        .tc-invoice-header { border-radius:0; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+        .tc-invoice-table { break-inside:auto; }
+        .tc-invoice-table tr, .tc-invoice-summary { break-inside:avoid; }
+    }
+</style>
+
+<div class="container py-4">
+    <article class="tc-invoice">
+        <header class="tc-invoice-header mb-4">
+            <div class="d-flex flex-wrap justify-content-between gap-3">
+                <div>
+                    <h1 class="h2 fw-bold mb-1">TuneCart</h1>
+                    <div>Calapan City, Oriental Mindoro, Philippines</div>
+                    <div>[Insert complete registered business address]</div>
+                </div>
+                <div>
+                    <div>Business / Mayor's Permit No.: [To be provided]</div>
+                    <div>BIR TIN: [To be provided]</div>
+                    <div>DTI Registration No.: [To be provided]</div>
+                </div>
+            </div>
+        </header>
+
+        @if (TempData["Success"] is string success)
+        {
+            <div class="alert alert-success tc-invoice-screen-only">@success</div>
+        }
+
+        <div class="d-flex flex-wrap justify-content-between gap-3 mb-4">
+            <div><h2 class="h4 fw-bold">Sales invoice / receipt</h2><div>Invoice: <strong class="tc-tabular" title="@Model.InvoiceNumber">@ShortInvoiceReference(Model.InvoiceNumber)</strong></div></div>
+            <div class="text-md-end"><div>Date: @Model.TransactionDate.ToLocalTime().ToString("f")</div><div>Customer reference: @Model.CustomerId</div></div>
+        </div>
+
+        <table class="table tc-invoice-table align-middle">
+            <thead class="table-light"><tr><th>Item</th><th style="width:12%;" class="text-end">Qty</th><th style="width:22%;" class="text-end">Unit price</th><th style="width:22%;" class="text-end">Amount</th></tr></thead>
+            <tbody>
+                @foreach (var item in Model.Items)
+                {
+                    <tr>
+                        <td>@(item.Instrument?.Name ?? $"Instrument #{item.InstrumentId}")</td>
+                        <td class="tc-invoice-currency">@item.Quantity</td>
+                        <td class="tc-invoice-currency">₱@item.UnitPrice.ToString("N2")</td>
+                        <td class="tc-invoice-currency">₱@((item.UnitPrice * item.Quantity).ToString("N2"))</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <section class="tc-invoice-summary">
+            <div class="d-flex justify-content-between"><span>VAT-exclusive amount</span><strong class="tc-tabular">₱@netAmount.ToString("N2")</strong></div>
+            <div class="d-flex justify-content-between"><span>12% VAT included</span><strong class="tc-tabular">₱@vatAmount.ToString("N2")</strong></div>
+            <hr />
+            <div class="d-flex justify-content-between fs-5"><strong>Total (VAT-inclusive)</strong><strong class="tc-tabular">₱@grossTotal.ToString("N2")</strong></div>
+        </section>
+        <p class="small text-muted mt-3 tc-invoice-screen-only">12% VAT-inclusive calculation shown for reporting. Confirm TuneCart's VAT registration status and required tax-invoice details with its accountant before issuing this document as an official BIR invoice.</p>
+        <div class="tc-invoice-actions d-flex flex-wrap gap-2 mt-4">
+            <button type="button" class="btn btn-warning rounded-pill px-4 py-2 fw-bold text-nowrap" onclick="window.print()">Print invoice</button>
+            <a asp-controller="Instruments" asp-action="Index" class="btn btn-outline-dark px-4 py-2 text-nowrap">Continue shopping</a>
+        </div>
+    </article>
+</div>

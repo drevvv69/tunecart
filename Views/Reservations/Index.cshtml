@@ -1,0 +1,49 @@
+@model IReadOnlyList<TuneCartASP.Models.InstrumentReservation>
+@{
+    ViewData["Title"] = "My Instrument Reservations";
+}
+
+<div class="container py-4">
+    @if (TempData["Success"] is string success)
+    {
+        <div class="alert alert-success">@success</div>
+    }
+    @if (TempData["Error"] is string error)
+    {
+        <div class="alert alert-danger">@error</div>
+    }
+
+    <h2 class="fw-bold mb-4">My Instrument Reservations</h2>
+    @if (Model.Count == 0)
+    {
+        <div class="alert alert-info">You have no instrument reservations yet. Browse the catalog to find an instrument.</div>
+        <a asp-controller="Instruments" asp-action="Index" class="btn btn-tc-yellow">Browse instruments</a>
+    }
+    else
+    {
+        <div class="row g-3">
+            @foreach (var reservation in Model)
+            {
+                <div class="col-12 col-md-6">
+                    <article class="tc-card h-100">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <h3 class="h6 fw-bold mb-2">@reservation.Instrument?.Name</h3>
+                            <span class="badge text-bg-secondary">@reservation.Status</span>
+                        </div>
+                        <dl class="row small mb-0">
+                            <dt class="col-5">Rental period</dt>
+                            <dd class="col-7">
+                                @(reservation.PickupDate?.ToString("dd MMM yyyy") ?? "Not set")
+                                – @(reservation.ReturnDate?.ToString("dd MMM yyyy") ?? "Not set")
+                            </dd>
+                            <dt class="col-5">Requested</dt>
+                            <dd class="col-7">@reservation.ReservationDate.ToLocalTime().ToString("g")</dd>
+                            <dt class="col-5">Estimated fee</dt>
+                            <dd class="col-7 fw-semibold">₱@reservation.TotalFee.ToString("N2")</dd>
+                        </dl>
+                    </article>
+                </div>
+            }
+        </div>
+    }
+</div>

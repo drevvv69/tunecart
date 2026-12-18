@@ -1,0 +1,73 @@
+@model TuneCartASP.Models.AdminReportsViewModel
+@{
+    ViewData["Title"] = "Reports";
+    decimal VatExclusive(decimal amount) => decimal.Round(amount / 1.12m, 2, MidpointRounding.AwayFromZero);
+    decimal VatComponent(decimal amount) => amount - VatExclusive(amount);
+    string ShortInvoiceReference(string invoiceNumber)
+    {
+        var separator = invoiceNumber.IndexOf('-');
+        var prefix = separator >= 0 ? invoiceNumber[..separator] : "INV";
+        var body = separator >= 0 ? invoiceNumber[(separator + 1)..] : invoiceNumber;
+        var reference = body.Length >= 8 && body.Take(8).All(char.IsDigit)
+            ? body[..8]
+            : body[..Math.Min(8, body.Length)];
+        return $"#{prefix.ToUpperInvariant()}-{reference.ToUpperInvariant()}";
+    }
+}
+<partial name="_ManagerWorkspaceStyles" />
+
+<div class="container py-4 tc-report-page">
+    <header class="tc-manager-heading d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
+        <div>
+            <span class="tc-manager-eyebrow">Manager workspace</span>
+            <h1 class="fw-bold mb-1">Reports</h1>
+            <p class="mb-0 text-light opacity-75">Sales, reservations, and studio booking totals.</p>
+        </div>
+        <div class="tc-report-actions d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-tc-yellow px-4 py-2 tc-report-print" onclick="window.print()">Print Report</button>
+        </div>
+    </header>
+    <section class="tc-card tc-report-business mb-4" aria-label="Business and tax details">
+        <div class="d-flex flex-wrap justify-content-between gap-3">
+            <div>
+                <h2 class="h5 fw-bold mb-1">TuneCart</h2>
+                <div>Calapan City, Oriental Mindoro, Philippines</div>
+                <div>[Insert complete registered business address]</div>
+            </div>
+            <div>
+                <div>Business / Mayor's Permit No.: [To be provided]</div>
+                <div>DTI Registration No.: [To be provided]</div>
+                <div>BIR TIN: [To be provided]</div>
+            </div>
+        </div>
+        <p class="small text-muted mt-3 mb-0 tc-report-screen-only">12% VAT-inclusive figures are calculated for reporting. Confirm VAT registration status and required tax-invoice details before official use.</p>
+    </section>
+    <div class="row g-3 mb-4 tc-report-kpis">
+        <div class="col-md-4"><div class="tc-card"><div class="text-muted">Total recorded sales</div><div class="fs-4 fw-bold tc-tabular">₱@Model.TotalSales.ToString("N2")</div></div></div>
+        <div class="col-md-4"><div class="tc-card"><div class="text-muted">Sales this month</div><div class="fs-4 fw-bold tc-tabular">₱@Model.SalesThisMonth.ToString("N2")</div></div></div>
+        <div class="col-md-4"><div class="tc-card"><div class="text-muted">Sales / reservations / bookings</div><div class="fs-4 fw-bold tc-tabular">@Model.CompletedSalesCount / @Model.ReservationCount / @Model.StudioBookingCount</div></div></div>
+    </div>
+
+    <div id="recent-sales" class="tc-card tc-report-table-card p-0 overflow-hidden">
+        <h5 class="fw-bold p-3 mb-0">Recent sales</h5>
+        <table class="table tc-manager-table align-middle mb-0">
+            <thead class="table-light"><tr><th>Invoice</th><th>Date</th><th class="text-end">VAT-exclusive</th><th class="text-end">12% VAT</th><th class="text-end">Gross total</th></tr></thead>
+            <tbody>
+                @if (Model.RecentSales.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-center py-4 text-muted">No sales have been recorded yet.</td></tr>
+                }
+                @foreach (var sale in Model.RecentSales)
+                {
+                    <tr>
+                        <td><a asp-controller="Sales" asp-action="Invoice" asp-route-id="@sale.Id" title="@sale.InvoiceNumber" aria-label="Open invoice @sale.InvoiceNumber">@ShortInvoiceReference(sale.InvoiceNumber)</a></td>
+                        <td>@sale.TransactionDate.ToLocalTime().ToString("g")</td>
+                        <td class="text-end tc-tabular">₱@VatExclusive(sale.TotalAmount).ToString("N2")</td>
+                        <td class="text-end tc-tabular">₱@VatComponent(sale.TotalAmount).ToString("N2")</td>
+                        <td class="text-end fw-bold tc-tabular">₱@sale.TotalAmount.ToString("N2")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

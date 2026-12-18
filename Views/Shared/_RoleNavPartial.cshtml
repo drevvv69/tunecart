@@ -1,0 +1,78 @@
+@if (User.IsInRole("SystemAdmin"))
+{
+    var adminController = ViewContext.RouteData.Values["controller"]?.ToString();
+    var adminAction = ViewContext.RouteData.Values["action"]?.ToString();
+    var isAccountsPage = adminController == "Admin"
+        && (adminAction is "ManageUsers" or "Provision" or "CreateStaffAccountLegacy");
+    var isAuditPage = adminController == "Admin"
+        && (adminAction is "AuditTrail" or "HistoricalRecords");
+    <a asp-controller="Admin" asp-action="Dashboard"
+       class="@(adminController == "Admin" && adminAction == "Dashboard" ? "is-active" : null)"
+       aria-current="@(adminController == "Admin" && adminAction == "Dashboard" ? "page" : null)">Admin Console</a>
+    <a asp-controller="Admin" asp-action="ManageUsers"
+       class="@(isAccountsPage ? "is-active" : null)"
+       aria-current="@(isAccountsPage ? "page" : null)">Accounts</a>
+    <a asp-controller="Admin" asp-action="AuditTrail"
+       class="@(isAuditPage ? "is-active" : null)"
+       aria-current="@(isAuditPage ? "page" : null)">Audit Trail</a>
+}
+else if (User.IsInRole("Manager"))
+{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
+    var inManager = controller == "Manager";
+    <a asp-controller="Manager" asp-action="Dashboard"
+       class="@(inManager && action == "Dashboard" ? "is-active" : null)"
+       aria-current="@(inManager && action == "Dashboard" ? "page" : null)">Dashboard &amp; Analytics</a>
+    <a href="/Manager/Inventory"
+       class="@(inManager && (action is "ManageInventory" or "Inventory") ? "is-active" : null)"
+       aria-current="@(inManager && (action is "ManageInventory" or "Inventory") ? "page" : null)">Inventory Control</a>
+    <a href="/Manager/StudioRooms"
+       class="@(inManager && (action is "ManageStudioRooms" or "StudioRooms") ? "is-active" : null)"
+       aria-current="@(inManager && (action is "ManageStudioRooms" or "StudioRooms") ? "page" : null)">Studio Rooms</a>
+    <a asp-controller="Manager" asp-action="Reports"
+       class="@(inManager && action == "Reports" ? "is-active" : null)"
+       aria-current="@(inManager && action == "Reports" ? "page" : null)">Sales &amp; Booking Reports</a>
+    <a asp-controller="Staff" asp-action="Dashboard"
+       class="@(controller == "Staff" && action == "Dashboard" ? "is-active" : null)"
+       aria-current="@(controller == "Staff" && action == "Dashboard" ? "page" : null)">Front-Desk Queue</a>
+}
+else if (User.IsInRole("Staff"))
+{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
+    var onStaffDashboard = controller == "Staff" && action == "Dashboard";
+    <a asp-controller="Staff" asp-action="Dashboard" class="@(onStaffDashboard ? "is-active" : null)" aria-current="@(onStaffDashboard ? "page" : null)" data-staff-root>Front-Desk Queue</a>
+    <a asp-controller="Staff" asp-action="Dashboard" asp-fragment="pos-section" data-staff-fragment="pos-section">Walk-In POS</a>
+    <a asp-controller="Staff" asp-action="Dashboard" asp-fragment="reservations-section" data-staff-fragment="reservations-section">Reservations</a>
+    <a asp-controller="Staff" asp-action="Dashboard" asp-fragment="bookings-section" data-staff-fragment="bookings-section">Studio Check-Ins</a>
+    <script>
+        (() => {
+            const links = document.querySelectorAll(".tc-subnav [data-staff-fragment]");
+            const rootLink = document.querySelector(".tc-subnav [data-staff-root]");
+            const updateActiveLink = () => {
+                const hasFragment = [...links].some(link => window.location.hash === `#${link.dataset.staffFragment}`);
+                if (rootLink) {
+                    rootLink.classList.toggle("is-active", !hasFragment);
+                    if (hasFragment) rootLink.removeAttribute("aria-current");
+                    else rootLink.setAttribute("aria-current", "page");
+                }
+                links.forEach(link => {
+                    const active = window.location.hash === `#${link.dataset.staffFragment}`;
+                    link.classList.toggle("is-active", active);
+                    if (active) link.setAttribute("aria-current", "page");
+                    else link.removeAttribute("aria-current");
+                });
+            };
+            updateActiveLink();
+            window.addEventListener("hashchange", updateActiveLink);
+        })();
+    </script>
+}
+else
+{
+    <a asp-controller="Instruments" asp-action="Index">Instruments</a>
+    <a asp-controller="Instruments" asp-action="Index" asp-route-mode="reserve">Reserve Instrument</a>
+    <a asp-controller="StudioBookings" asp-action="Index">Studio Booking</a>
+    <a asp-controller="Account" asp-action="MyBookings">My Bookings</a>
+}

@@ -1,0 +1,249 @@
+@model TuneCartASP.Models.AdminDashboardViewModel
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment HostEnvironment
+@{
+    ViewData["Title"] = "System Administration";
+    var storagePercent = Model.StorageTotalGb > 0
+        ? Math.Clamp(Model.StorageUsedGb / Model.StorageTotalGb * 100, 0, 100)
+        : 0;
+}
+
+<section class="tc-admin-page">
+    <header class="tc-admin-page-heading">
+        <div>
+            <span class="tc-admin-eyebrow">SYSTEM ADMINISTRATION</span>
+            <h1>Admin dashboard</h1>
+            <p>Application status, accounts, and operational activity.</p>
+        </div>
+        <a asp-action="ManageUsers" class="tc-admin-primary-link">Manage accounts</a>
+    </header>
+
+    <section class="tc-admin-live-status" aria-label="Live application status">
+        <div class="tc-admin-live-copy">
+            <span class="tc-admin-live-dot" aria-hidden="true"></span>
+            <span>Live application and system status — Application, database, storage and logs</span>
+        </div>
+        <div class="tc-admin-live-actions">
+            <span>LAST CHECKED <strong id="tc-admin-last-checked">@Model.CheckedAt</strong></span>
+            <button type="button" class="tc-admin-refresh-button" id="tc-admin-refresh">Refresh status</button>
+        </div>
+    </section>
+
+    <form method="get" asp-action="Dashboard" class="tc-admin-filter-strip">
+        <div>
+            <label for="period">Time period</label>
+            <select id="period" name="period">
+                @foreach (var value in new[] { "All time", "Last 24 hours", "Last 7 days", "Last 30 days", "Last 1 year" })
+                {
+                    <option value="@value" selected="@(Model.PeriodFilter == value ? "selected" : null)">@value</option>
+                }
+            </select>
+        </div>
+        <div>
+            <label for="status">Account / Order status</label>
+            <select id="status" name="status">
+                @foreach (var value in new[] { "All statuses", "Active", "Inactive", "Pending" })
+                {
+                    <option value="@value" selected="@(Model.StatusFilter == value ? "selected" : null)">@value</option>
+                }
+            </select>
+        </div>
+        <button type="submit" class="tc-admin-filter-button">Filter</button>
+        <a asp-action="Dashboard" class="tc-admin-reset-button">Reset</a>
+    </form>
+
+    <section class="tc-admin-kpi-grid" aria-label="Key metrics">
+        <a asp-action="ManageUsers" class="tc-admin-kpi tc-admin-kpi-primary">
+            <span class="tc-admin-kpi-icon" aria-hidden="true">♙</span>
+            <span class="tc-admin-kpi-label">TOTAL USERS</span>
+            <strong class="tc-admin-number">@Model.TotalAccounts</strong>
+            <span class="tc-admin-kpi-comparison">@Model.UserComparison</span>
+            <span class="tc-admin-kpi-foot">View accounts <span aria-hidden="true">→</span></span>
+        </a>
+        <a asp-controller="Instruments" asp-action="Index" class="tc-admin-kpi">
+            <span class="tc-admin-kpi-icon tc-admin-icon-blue" aria-hidden="true">♫</span>
+            <span class="tc-admin-kpi-label">TOTAL INSTRUMENTS &amp; GEAR</span>
+            <strong class="tc-admin-number">@Model.TotalInstruments</strong>
+            <span class="tc-admin-kpi-comparison">@Model.InstrumentComparison</span>
+            <span class="tc-admin-kpi-foot">View inventory <span aria-hidden="true">→</span></span>
+        </a>
+        <a asp-action="HistoricalRecords" asp-route-recordType="All" class="tc-admin-kpi">
+            <span class="tc-admin-kpi-icon tc-admin-icon-green" aria-hidden="true">▣</span>
+            <span class="tc-admin-kpi-label">ACTIVE BOOKINGS &amp; RENTALS</span>
+            <strong class="tc-admin-number">@Model.ActiveBookingsAndRentals</strong>
+            <span class="tc-admin-kpi-comparison">@Model.BookingComparison</span>
+            <span class="tc-admin-kpi-foot">View records <span aria-hidden="true">→</span></span>
+        </a>
+        <a asp-action="HistoricalRecords" asp-route-recordType="Sales" class="tc-admin-kpi">
+            <span class="tc-admin-kpi-icon tc-admin-icon-gold" aria-hidden="true">₱</span>
+            <span class="tc-admin-kpi-label">COMPLETED SALES &amp; REVENUE</span>
+            <strong class="tc-admin-number">@Model.CompletedSalesCount</strong>
+            <span class="tc-admin-kpi-comparison">@Model.SalesComparison</span>
+            <span class="tc-admin-kpi-foot"><span class="tc-admin-number">₱@Model.CompletedSalesRevenue.ToString("N2")</span> · @Model.PeriodFilter <span aria-hidden="true">→</span></span>
+        </a>
+    </section>
+
+    <section class="tc-admin-health-section">
+        <div class="tc-admin-section-heading">
+            <div>
+                <h2>System health &amp; diagnostics</h2>
+                <p>Live infrastructure signals and recent application errors.</p>
+            </div>
+            <span class="tc-admin-checked-at">Updated <span id="tc-admin-health-updated">@Model.CheckedAt</span></span>
+        </div>
+        <div class="tc-admin-health-grid">
+            <article class="tc-admin-health-card">
+                <header><h3>System storage</h3><span class="tc-admin-health-pill"><span aria-hidden="true">✓</span> Healthy</span></header>
+                <strong id="tc-admin-storage-main" class="tc-admin-number">@Model.StorageUsedGb.ToString("N2") GB used of @Model.StorageTotalGb.ToString("N2") GB</strong>
+                <div class="tc-admin-storage-track"><span id="tc-admin-storage-progress" style="width:@storagePercent.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)%"></span></div>
+                <p class="tc-admin-number"><span id="tc-admin-storage-free">@Model.StorageFreeGb.ToString("N2") GB free</span> · <span id="tc-admin-storage-percent">@storagePercent.ToString("F1")% used</span></p>
+                <small>Total media storage used: <span id="tc-admin-media-storage">@Model.MediaStorageMb.ToString("N2") MB</span></small>
+            </article>
+            <article class="tc-admin-health-card">
+                <header><h3>Application</h3><span class="tc-admin-health-pill"><span aria-hidden="true">✓</span> Operational</span></header>
+                <strong>.NET Runtime <span id="tc-admin-runtime">@Environment.Version</span></strong>
+                <p>ASP.NET Core MVC</p>
+                <small>Environment: <span id="tc-admin-environment">@HostEnvironment.EnvironmentName</span></small>
+            </article>
+            <article class="tc-admin-health-card">
+                <header><h3>Database connectivity</h3><span class="tc-admin-health-pill" id="tc-admin-db-pill"><span aria-hidden="true">@(Model.DatabaseLatencyMs >= 0 ? "✓" : "!")</span> @(Model.DatabaseLatencyMs >= 0 ? "Connected" : "Unavailable")</span></header>
+                <strong>Response time: <span id="tc-admin-db-latency" class="tc-admin-number">@(Model.DatabaseLatencyMs < 0 ? "Unavailable" : $"{Model.DatabaseLatencyMs:N1} ms")</span></strong>
+                <p>MySQL · <span id="tc-admin-db-checked">@DateTime.Now.ToString("h:mm tt")</span></p>
+            </article>
+            <article class="tc-admin-health-card">
+                <header><h3>Application errors</h3><span class="tc-admin-health-pill" id="tc-admin-errors-pill"><span aria-hidden="true">✓</span> Available</span></header>
+                <strong><span id="tc-admin-errors-24">@Model.ErrorsLast24Hours</span> errors · last 24 hours</strong>
+                <p><span id="tc-admin-errors-7">@Model.ErrorsLast7Days</span> errors · last 7 days</p>
+                <small>Based on failed/error audit events.</small>
+            </article>
+        </div>
+    </section>
+
+    <section class="tc-admin-recent-activity">
+        <div class="tc-admin-section-heading">
+            <div><h2>Recent administrative activity</h2><p>@Model.AuditEventsToday events recorded today</p></div>
+            <a asp-action="AuditTrail">View audit trail <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="tc-admin-table-wrap">
+            <table class="tc-admin-data-table">
+                <thead><tr><th>TIME</th><th>USER</th><th>EVENT</th><th>DETAILS</th></tr></thead>
+                <tbody>
+                    @if (Model.AuditLogs.Count == 0)
+                    {
+                        <tr><td colspan="4" class="tc-admin-empty-row">No recent administrative activity.</td></tr>
+                    }
+                    @foreach (var entry in Model.AuditLogs)
+                    {
+                        <tr>
+                            <td>@entry.Timestamp.ToLocalTime().ToString("MMM dd, h:mm tt")</td>
+                            <td>@entry.UserEmail</td>
+                            <td>@entry.Module · @entry.Action</td>
+                            <td class="tc-admin-reference-target">@entry.Description</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+</section>
+
+@section Scripts {
+    <script>
+        (() => {
+            const refreshButton = document.getElementById("tc-admin-refresh");
+            if (!refreshButton) return;
+
+            const number = value => Number(value).toFixed(2);
+            refreshButton.addEventListener("click", async () => {
+                refreshButton.disabled = true;
+                refreshButton.textContent = "Refreshing...";
+                try {
+                    const response = await fetch("@Url.Action("SystemStatus", "Admin")", {
+                        headers: { "Accept": "application/json" }
+                    });
+                    if (!response.ok) throw new Error("Status refresh failed.");
+                    const status = await response.json();
+                    document.getElementById("tc-admin-last-checked").textContent = status.checkedAt;
+                    document.getElementById("tc-admin-health-updated").textContent = status.checkedAt;
+                    document.getElementById("tc-admin-db-checked").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+                    const databasePill = document.getElementById("tc-admin-db-pill");
+                    databasePill.classList.toggle("is-unavailable", !status.databaseConnected);
+                    databasePill.firstElementChild.textContent = status.databaseConnected ? "✓" : "!";
+                    databasePill.lastChild.textContent = status.databaseConnected ? " Connected" : " Unavailable";
+                    document.getElementById("tc-admin-db-latency").textContent = status.databaseConnected ? `${number(status.databaseLatencyMs)} ms` : "Unavailable";
+                    const errorsPill = document.getElementById("tc-admin-errors-pill");
+                    errorsPill.classList.toggle("is-unavailable", !status.databaseConnected);
+                    errorsPill.firstElementChild.textContent = status.databaseConnected ? "✓" : "!";
+                    errorsPill.lastChild.textContent = status.databaseConnected ? " Available" : " Unavailable";
+                    document.getElementById("tc-admin-storage-main").textContent = `${number(status.driveUsedGb)} GB used of ${number(status.driveTotalGb)} GB`;
+                    document.getElementById("tc-admin-storage-free").textContent = `${number(status.driveFreeGb)} GB free`;
+                    const usedPercent = status.driveTotalGb > 0 ? status.driveUsedGb / status.driveTotalGb * 100 : 0;
+                    document.getElementById("tc-admin-storage-percent").textContent = `${usedPercent.toFixed(1)}% used`;
+                    document.getElementById("tc-admin-storage-progress").style.width = `${usedPercent}%`;
+                    document.getElementById("tc-admin-media-storage").textContent = `${number(status.mediaStorageMb)} MB`;
+                    document.getElementById("tc-admin-runtime").textContent = status.runtime;
+                    document.getElementById("tc-admin-environment").textContent = status.environment;
+                    document.getElementById("tc-admin-errors-24").textContent = status.databaseConnected ? status.errorsLast24Hours : "Unavailable";
+                    document.getElementById("tc-admin-errors-7").textContent = status.databaseConnected ? status.errorsLast7Days : "Unavailable";
+                } catch (error) {
+                    refreshButton.textContent = "Refresh failed";
+                    window.setTimeout(() => refreshButton.textContent = "Refresh status", 2500);
+                    return;
+                } finally {
+                    refreshButton.disabled = false;
+                    if (refreshButton.textContent === "Refreshing...") refreshButton.textContent = "Refresh status";
+                }
+            });
+        })();
+    </script>
+    <script>
+        (() => {
+            const referencePattern = /\b((?:STU|INV|POS)-[A-Za-z0-9-]*?)([a-f0-9]{32})\b/gi;
+            document.querySelectorAll(".tc-admin-reference-target").forEach(cell => {
+                const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+                const textNodes = [];
+                while (walker.nextNode()) textNodes.push(walker.currentNode);
+
+                for (const textNode of textNodes) {
+                    const text = textNode.nodeValue || "";
+                    referencePattern.lastIndex = 0;
+                    if (!referencePattern.test(text)) continue;
+                    referencePattern.lastIndex = 0;
+                    const fragment = document.createDocumentFragment();
+                    let lastIndex = 0;
+                    for (const match of text.matchAll(referencePattern)) {
+                        fragment.append(document.createTextNode(text.slice(lastIndex, match.index)));
+                        const fullReference = match[0];
+                        const shortReference = `#${match[1]}${match[2].slice(0, 6).toUpperCase()}`;
+                        const copyButton = document.createElement("button");
+                        copyButton.type = "button";
+                        copyButton.className = "tc-admin-reference-chip";
+                        copyButton.textContent = shortReference;
+                        copyButton.title = `Copy full reference: ${fullReference}`;
+                        copyButton.setAttribute("aria-label", `Copy reference ${shortReference}`);
+                        copyButton.dataset.copyReference = fullReference;
+                        fragment.append(copyButton);
+                        lastIndex = match.index + fullReference.length;
+                    }
+                    fragment.append(document.createTextNode(text.slice(lastIndex)));
+                    textNode.parentNode.replaceChild(fragment, textNode);
+                }
+            });
+
+            document.addEventListener("click", async event => {
+                const button = event.target.closest("[data-copy-reference]");
+                if (!button) return;
+                try {
+                    await navigator.clipboard.writeText(button.dataset.copyReference);
+                    button.dataset.copied = "true";
+                    button.title = "Copied full reference";
+                    window.setTimeout(() => {
+                        button.dataset.copied = "false";
+                        button.title = `Copy full reference: ${button.dataset.copyReference}`;
+                    }, 1400);
+                } catch {
+                    button.title = "Copy unavailable in this browser";
+                }
+            });
+        })();
+    </script>
+}

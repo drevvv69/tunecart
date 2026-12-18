@@ -1,0 +1,339 @@
+@model TuneCartASP.Models.AccountBookingsViewModel
+@{
+    ViewData["Title"] = "My TuneCart";
+    var displayName = string.IsNullOrWhiteSpace(Model.UserFullName)
+        ? User.Identity?.Name ?? "TuneCart Customer"
+        : Model.UserFullName;
+    var initial = displayName.Trim()[0].ToString().ToUpperInvariant();
+}
+
+<div class="tc-account-shell">
+    @if (TempData["Success"] is string success)
+    {
+        <div class="alert alert-success tc-confirmation-banner" role="status">@success</div>
+    }
+
+    <div class="tc-account-workspace">
+        <aside class="tc-account-sidebar" aria-label="Account navigation">
+            <div class="tc-account-profile-summary">
+                <div class="tc-account-avatar" aria-hidden="true">@initial</div>
+                <div class="tc-account-profile-copy">
+                    <strong>@displayName</strong>
+                    <a asp-action="ProfileDetails"><span aria-hidden="true">✎</span> Edit Profile</a>
+                </div>
+            </div>
+
+            <nav class="tc-account-navigation">
+                <section class="tc-account-nav-group">
+                    <h2>My Account</h2>
+                    <a asp-action="ProfileDetails">Profile</a>
+                    <a asp-action="ProfileDetails" asp-fragment="profile-address">Addresses &amp; Delivery</a>
+                    <a asp-area="Identity" asp-page="/Account/Manage/ChangePassword">Change Password</a>
+                </section>
+                <section class="tc-account-nav-group">
+                    <h2>My Purchases &amp; Bookings</h2>
+                    <a href="#orders-panel" data-bookings-tab="orders-panel" class="is-current">Purchase Orders</a>
+                    <a href="#reservations-panel" data-bookings-tab="reservations-panel">Instrument Reservations</a>
+                    <a href="#studio-panel" data-bookings-tab="studio-panel">Studio Bookings</a>
+                </section>
+                <section class="tc-account-nav-group">
+                    <h2>Saved &amp; Rewards</h2>
+                    <a href="#saved-panel" data-bookings-tab="saved-panel">Saved Wishlist</a>
+                    <a asp-controller="Cart" asp-action="Index">My Vouchers &amp; Points</a>
+                </section>
+            </nav>
+        </aside>
+
+        <div class="tc-account-main">
+            <div class="tc-booking-tabs" role="tablist" aria-label="Your purchases and bookings">
+                <button type="button" class="tc-booking-tab is-active" id="orders-tab" role="tab" aria-selected="true" aria-controls="orders-panel" data-bookings-tab="orders-panel">Purchase Orders</button>
+                <button type="button" class="tc-booking-tab" id="reservations-tab" role="tab" aria-selected="false" aria-controls="reservations-panel" data-bookings-tab="reservations-panel">Instrument Reservations</button>
+                <button type="button" class="tc-booking-tab" id="studio-tab" role="tab" aria-selected="false" aria-controls="studio-panel" data-bookings-tab="studio-panel">Studio Bookings</button>
+                <button type="button" class="tc-booking-tab" id="saved-tab" role="tab" aria-selected="false" aria-controls="saved-panel" data-bookings-tab="saved-panel">Saved Wishlist</button>
+            </div>
+
+            <label class="visually-hidden" for="bookingSearch">Search orders, reservations, bookings, and saved items</label>
+            <div class="tc-booking-search">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></svg>
+                <input id="bookingSearch" type="search" placeholder="Search by Order/Booking ID, Instrument name, or Studio room..." autocomplete="off" />
+            </div>
+
+            <section class="tc-bookings-panel" id="orders-panel" role="tabpanel" aria-labelledby="orders-tab">
+                @if (Model.Sales.Count == 0)
+                {
+                    <div class="tc-account-empty">You have no purchase orders yet.</div>
+                }
+                @foreach (var sale in Model.Sales)
+                {
+                    var statusLabel = string.IsNullOrWhiteSpace(sale.Status) ? "PENDING" : sale.Status.ToUpperInvariant();
+                    var statusClass = statusLabel switch
+                    {
+                        "COMPLETED" or "CONFIRMED" or "PAID" => "is-success",
+                        "CANCELLED" or "CANCELED" => "is-cancelled",
+                        _ => "is-pending"
+                    };
+                    var invoiceLabel = $"INV-{sale.TransactionDate:yyyyMMdd}";
+                    var searchText = $"{sale.InvoiceNumber} {sale.FulfillmentMethod} {string.Join(" ", sale.Items.Select(item => item.Instrument?.Name ?? string.Empty))}";
+                    <article class="tc-order-card" data-booking-card data-search="@searchText">
+                        <header class="tc-order-card-header">
+                            <div class="tc-order-card-store">
+                                <span class="tc-store-badge">TuneCart Official Store</span>
+                                <span class="tc-readable-id" title="@sale.InvoiceNumber">#@invoiceLabel</span>
+                                <a asp-controller="Instruments" asp-action="Index" class="tc-order-store-link">View Store</a>
+                            </div>
+                            <div class="tc-order-card-status">
+                                <span class="tc-order-context">@sale.FulfillmentMethod</span>
+                                <span class="tc-order-status @statusClass">@statusLabel</span>
+                            </div>
+                        </header>
+
+                        <div class="tc-order-card-body">
+                            @if (sale.Items.Count == 0)
+                            {
+                                <div class="tc-order-item">
+                                    <div class="tc-order-item-placeholder" aria-hidden="true">TC</div>
+                                    <div class="tc-order-item-copy"><strong>Order items</strong><span>Invoice @sale.InvoiceNumber</span></div>
+                                    <strong class="tc-order-item-subtotal">₱@sale.TotalAmount.ToString("N2")</strong>
+                                </div>
+                            }
+                            @foreach (var item in sale.Items)
+                            {
+                                var instrumentName = item.Instrument?.Name ?? $"Instrument #{item.InstrumentId}";
+                                <div class="tc-order-item" data-search="@instrumentName">
+                                    <img src="@(item.Instrument?.ImageUrl ?? "/images/placeholder-instrument.svg")"
+                                         alt="@instrumentName"
+                                         loading="lazy"
+                                         onerror="window.tcHandleInstrumentImageError(this)" />
+                                    <div class="tc-order-item-copy">
+                                        <strong>@instrumentName</strong>
+                                        <span>@item.Instrument?.Brand &bull; @item.Instrument?.Category</span>
+                                        <span>Quantity x@item.Quantity</span>
+                                    </div>
+                                    <strong class="tc-order-item-subtotal">₱@((item.UnitPrice * item.Quantity).ToString("N2"))</strong>
+                                </div>
+                            }
+                        </div>
+
+                        <footer class="tc-order-card-footer">
+                            <div class="tc-order-total"><span>Order Total:</span><strong>₱@sale.TotalAmount.ToString("N2")</strong></div>
+                            <div class="tc-order-actions">
+                                <a asp-controller="Instruments" asp-action="Index" class="tc-account-button is-primary">Buy Again</a>
+                                <a asp-controller="Sales" asp-action="Invoice" asp-route-id="@sale.Id" class="tc-account-button is-secondary">Print Invoice</a>
+                            </div>
+                        </footer>
+                    </article>
+                }
+            </section>
+
+            <section class="tc-bookings-panel" id="reservations-panel" role="tabpanel" aria-labelledby="reservations-tab" hidden>
+                @if (Model.InstrumentReservations.Count == 0)
+                {
+                    <div class="tc-account-empty">You have no instrument reservations yet.</div>
+                }
+                @foreach (var reservation in Model.InstrumentReservations)
+                {
+                    var statusLabel = string.IsNullOrWhiteSpace(reservation.Status) ? "PENDING" : reservation.Status.ToUpperInvariant();
+                    var statusClass = statusLabel switch
+                    {
+                        "COMPLETED" or "CONFIRMED" or "RETURNED" => "is-success",
+                        "CANCELLED" or "CANCELED" => "is-cancelled",
+                        _ => "is-pending"
+                    };
+                    var pickupDate = reservation.PickupDate?.ToString("MMM d, yyyy") ?? "Pickup date not set";
+                    var returnDate = reservation.ReturnDate?.ToString("MMM d, yyyy") ?? "Return date not set";
+                    var instrumentName = reservation.Instrument?.Name ?? $"Instrument #{reservation.InstrumentId}";
+                    var searchText = $"RES-{reservation.Id:D5} {instrumentName} {reservation.Status} {pickupDate} {returnDate}";
+                    <article class="tc-order-card" data-booking-card data-search="@searchText">
+                        <header class="tc-order-card-header">
+                            <div class="tc-order-card-store">
+                                <span class="tc-store-badge">TuneCart Official Store</span>
+                                <span class="tc-readable-id" title="Reservation #RES-@reservation.Id.ToString("D5")">#RES-@reservation.Id.ToString("D5")</span>
+                                <a asp-controller="Instruments" asp-action="Index" class="tc-order-store-link">View Store</a>
+                            </div>
+                            <div class="tc-order-card-status">
+                                <span class="tc-order-context">Calapan City Store Pickup</span>
+                                <span class="tc-order-status @statusClass">@statusLabel</span>
+                            </div>
+                        </header>
+
+                        <div class="tc-order-card-body">
+                            <div class="tc-order-item">
+                                <img src="@(reservation.Instrument?.ImageUrl ?? "/images/placeholder-instrument.svg")"
+                                     alt="@instrumentName"
+                                     loading="lazy"
+                                     onerror="window.tcHandleInstrumentImageError(this)" />
+                                <div class="tc-order-item-copy">
+                                    <strong>@instrumentName</strong>
+                                    <span>Pickup: @pickupDate &bull; Return: @returnDate</span>
+                                    <span>Quantity x1</span>
+                                </div>
+                                <strong class="tc-order-item-subtotal">₱@reservation.TotalFee.ToString("N2")</strong>
+                            </div>
+                        </div>
+
+                        <footer class="tc-order-card-footer">
+                            <div class="tc-order-total"><span>Reservation Total:</span><strong>₱@reservation.TotalFee.ToString("N2")</strong></div>
+                            <div class="tc-order-actions">
+                                <a asp-controller="Instruments" asp-action="Details" asp-route-id="@reservation.InstrumentId" asp-route-mode="reserve" class="tc-account-button is-primary">Reserve Again</a>
+                                <a asp-controller="Instruments" asp-action="Details" asp-route-id="@reservation.InstrumentId" class="tc-account-button is-secondary">View Instrument</a>
+                            </div>
+                        </footer>
+                    </article>
+                }
+            </section>
+
+            <section class="tc-bookings-panel" id="studio-panel" role="tabpanel" aria-labelledby="studio-tab" hidden>
+                @if (Model.StudioBookings.Count == 0)
+                {
+                    <div class="tc-account-empty">You have no studio bookings yet.</div>
+                }
+                @foreach (var booking in Model.StudioBookings)
+                {
+                    var statusLabel = string.IsNullOrWhiteSpace(booking.Status) ? "PENDING" : booking.Status.ToUpperInvariant();
+                    var statusClass = statusLabel switch
+                    {
+                        "COMPLETED" or "CONFIRMED" => "is-success",
+                        "CANCELLED" or "CANCELED" => "is-cancelled",
+                        _ => "is-pending"
+                    };
+                    var roomName = booking.StudioRoom?.Name ?? $"Studio Room #{booking.StudioRoomId}";
+                    var bookingCode = booking.ReferenceCode ?? $"STU-{booking.Id:D5}";
+                    var bookingLabel = bookingCode.Length > 10 ? bookingCode[..10] : bookingCode;
+                    var searchText = $"{bookingCode} {roomName} {booking.Status} {booking.BookingDate:d} {booking.TimeSlot}";
+                    <article class="tc-order-card" data-booking-card data-search="@searchText">
+                        <header class="tc-order-card-header">
+                            <div class="tc-order-card-store">
+                                <span class="tc-store-badge">TuneCart Studio</span>
+                                <span class="tc-readable-id" title="@bookingCode">#@bookingLabel</span>
+                                <a asp-controller="StudioBookings" asp-action="Create" class="tc-order-store-link">View Studio</a>
+                            </div>
+                            <div class="tc-order-card-status">
+                                <span class="tc-order-context">@roomName</span>
+                                <span class="tc-order-status @statusClass">@statusLabel</span>
+                            </div>
+                        </header>
+
+                        <div class="tc-order-card-body">
+                            <div class="tc-order-item">
+                                <img src="@(booking.StudioRoom?.ImagePath ?? "/images/auth-studio-bg.svg")"
+                                     alt="@roomName"
+                                     loading="lazy"
+                                     onerror="this.onerror=null;this.src='/images/auth-studio-bg.svg';" />
+                                <div class="tc-order-item-copy">
+                                    <strong>@roomName</strong>
+                                    <span>@booking.BookingDate.ToString("MMM d, yyyy") &bull; @booking.TimeSlot</span>
+                                    <span>Studio session</span>
+                                </div>
+                                <strong class="tc-order-item-subtotal">₱@booking.TotalFee.ToString("N2")</strong>
+                            </div>
+                        </div>
+
+                        <footer class="tc-order-card-footer">
+                            <div class="tc-order-total"><span>Booking Total:</span><strong>₱@booking.TotalFee.ToString("N2")</strong></div>
+                            <div class="tc-order-actions">
+                                <a asp-controller="StudioBookings" asp-action="Book" asp-route-studioId="@booking.StudioRoomId" class="tc-account-button is-primary">Book Again</a>
+                                <a href="#studio-panel" class="tc-account-button is-secondary">View Booking</a>
+                            </div>
+                        </footer>
+                    </article>
+                }
+            </section>
+
+            <section class="tc-bookings-panel" id="saved-panel" role="tabpanel" aria-labelledby="saved-tab" hidden>
+                <section class="tc-saved-section" aria-labelledby="saved-instruments-heading">
+                    <h2 id="saved-instruments-heading">Saved Instruments</h2>
+                    @if (Model.SavedInstruments.Count == 0)
+                    {
+                        <div class="tc-account-empty">No saved instruments yet.</div>
+                    }
+                    else
+                    {
+                        <div class="tc-saved-grid">
+                            @foreach (var saved in Model.SavedInstruments)
+                            {
+                                var instrumentName = saved.Instrument?.Name ?? $"Instrument #{saved.InstrumentId}";
+                                <a asp-controller="Instruments" asp-action="Details" asp-route-id="@saved.InstrumentId" class="tc-saved-card" data-booking-card data-search="@instrumentName @saved.Instrument?.Brand">
+                                    <img src="@(saved.Instrument?.ImageUrl ?? "/images/placeholder-instrument.svg")"
+                                         alt="@instrumentName"
+                                         loading="lazy"
+                                         onerror="window.tcHandleInstrumentImageError(this)" />
+                                    <span><strong>@instrumentName</strong><small>@saved.Instrument?.Brand</small></span>
+                                </a>
+                            }
+                        </div>
+                    }
+                </section>
+
+                <section class="tc-saved-section" aria-labelledby="saved-studios-heading">
+                    <h2 id="saved-studios-heading">Saved Studios</h2>
+                    @if (Model.SavedStudios.Count == 0)
+                    {
+                        <div class="tc-account-empty">No saved studios yet.</div>
+                    }
+                    else
+                    {
+                        <div class="tc-saved-grid">
+                            @foreach (var saved in Model.SavedStudios)
+                            {
+                                var roomName = saved.StudioRoom?.Name ?? $"Studio Room #{saved.StudioRoomId}";
+                                <a asp-controller="StudioBookings" asp-action="Book" asp-route-studioId="@saved.StudioRoomId" class="tc-saved-card" data-booking-card data-search="@roomName">
+                                    <img src="@(saved.StudioRoom?.ImagePath ?? "/images/auth-studio-bg.svg")"
+                                         alt="@roomName"
+                                         loading="lazy"
+                                         onerror="this.onerror=null;this.src='/images/auth-studio-bg.svg';" />
+                                    <span><strong>@roomName</strong><small>₱@saved.StudioRoom?.HourlyRate.ToString("N2")/hour</small></span>
+                                </a>
+                            }
+                        </div>
+                    }
+                </section>
+            </section>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const tabButtons = [...document.querySelectorAll('.tc-booking-tab')];
+            const sidebarLinks = [...document.querySelectorAll('.tc-account-nav-group [data-bookings-tab]')];
+            const panels = [...document.querySelectorAll('.tc-bookings-panel')];
+            const search = document.getElementById('bookingSearch');
+
+            const filterCards = () => {
+                const activePanel = panels.find(panel => !panel.hidden);
+                const query = search.value.trim().toLocaleLowerCase();
+                activePanel?.querySelectorAll('[data-booking-card]').forEach(card => {
+                    card.hidden = !card.dataset.search.toLocaleLowerCase().includes(query);
+                });
+            };
+
+            const activatePanel = panelId => {
+                if (!panels.some(panel => panel.id === panelId)) return;
+                panels.forEach(panel => panel.hidden = panel.id !== panelId);
+                tabButtons.forEach(tab => {
+                    const active = tab.dataset.bookingsTab === panelId;
+                    tab.classList.toggle('is-active', active);
+                    tab.setAttribute('aria-selected', active.toString());
+                });
+                sidebarLinks.forEach(link => link.classList.toggle('is-current', link.dataset.bookingsTab === panelId));
+                search.value = '';
+                history.replaceState(null, '', `#${panelId}`);
+                filterCards();
+            };
+
+            [...tabButtons, ...sidebarLinks].forEach(tab => tab.addEventListener('click', event => {
+                event.preventDefault();
+                activatePanel(tab.dataset.bookingsTab);
+            }));
+            search.addEventListener('input', filterCards);
+
+            const initialPanel = window.location.hash.slice(1);
+            if (panels.some(panel => panel.id === initialPanel)) {
+                activatePanel(initialPanel);
+            } else {
+                filterCards();
+            }
+        })();
+    </script>
+}

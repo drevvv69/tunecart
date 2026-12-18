@@ -1,0 +1,133 @@
+@model TuneCartASP.Models.AdminHistoricalRecordsViewModel
+@{
+    ViewData["Title"] = "Historical Records";
+    string ShortId(string id) => id.Length > 8 ? $"{id.Substring(0, 8)}..." : id;
+}
+<style>
+    body { background:#EAEDED; }
+    .tc-card { background:#fff; border:1px solid #D5D9D9; border-radius:12px; padding:24px; }
+    .tc-card.p-0 { padding:0; }
+    .tc-admin-header { background:#131921; border-radius:12px; }
+    .tc-admin-table { width:100%; table-layout:fixed; }
+    .tc-admin-table th, .tc-admin-table td { overflow-wrap:anywhere; }
+    .tc-filter-bar .form-control, .tc-filter-bar .form-select { min-height:44px; border:1px solid #667085; }
+</style>
+
+<div class="container py-4">
+    <header class="tc-admin-header d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4 p-4 text-white">
+        <div>
+            <div class="text-uppercase fw-bold small" style="color:#F5B82E;letter-spacing:.08em;">SYSTEM ADMINISTRATION</div>
+            <h1 class="h2 fw-bold mb-1">Historical records</h1>
+            <p class="mb-0 text-light opacity-75">Search sales, instrument reservations, and studio bookings.</p>
+        </div>
+        <a asp-action="AuditTrail" class="btn btn-outline-light px-4 py-2 text-nowrap">Audit trail</a>
+    </header>
+
+    <form method="get" asp-action="HistoricalRecords" class="tc-card tc-filter-bar mb-4">
+        <div class="row g-3 align-items-end">
+            <div class="col-12 col-md-4">
+                <label for="recordType" class="form-label fw-semibold">Record type</label>
+                <select id="recordType" name="recordType" class="form-select">
+                    @foreach (var type in new[] { "All", "Sales", "Reservations", "Studio Bookings" })
+                    {
+                        <option value="@type" selected="@(Model.RecordType == type ? "selected" : null)">@type</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-sm-6 col-md-2">
+                <label for="dateFrom" class="form-label fw-semibold">Date from</label>
+                <input id="dateFrom" name="dateFrom" type="date" value="@(Model.DateFrom?.ToString("yyyy-MM-dd"))" class="form-control" />
+            </div>
+            <div class="col-12 col-sm-6 col-md-2">
+                <label for="dateTo" class="form-label fw-semibold">Date to</label>
+                <input id="dateTo" name="dateTo" type="date" value="@(Model.DateTo?.ToString("yyyy-MM-dd"))" class="form-control" />
+            </div>
+            <div class="col-12 col-md-4">
+                <label for="search" class="form-label fw-semibold">Search</label>
+                <input id="search" name="search" value="@Model.Search" class="form-control" placeholder="Search reference, user, or item..." />
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            <button type="submit" class="btn btn-dark px-4 py-2 text-nowrap">Apply filters</button>
+            <a asp-action="HistoricalRecords" class="btn btn-outline-dark px-4 py-2 text-nowrap">Clear</a>
+        </div>
+    </form>
+
+    @if (Model.RecordType is "All" or "Sales")
+    {
+        <section class="tc-card p-0 overflow-hidden mb-4">
+            <h2 class="h5 fw-bold p-3 mb-0">Sales</h2>
+            <table class="table tc-admin-table align-middle mb-0">
+                <thead class="table-light"><tr><th>Invoice</th><th>Date</th><th>Customer</th><th>Line items</th><th>Total</th></tr></thead>
+                <tbody>
+                    @if (Model.Sales.Count == 0)
+                    {
+                        <tr><td colspan="5" class="text-center py-4 text-muted">No sales match these filters.</td></tr>
+                    }
+                    @foreach (var sale in Model.Sales)
+                    {
+                        <tr>
+                            <td>@sale.InvoiceNumber</td>
+                            <td>@sale.TransactionDate.ToLocalTime().ToString("g")</td>
+                            <td title="@sale.CustomerId">@ShortId(sale.CustomerId)</td>
+                            <td>@sale.Items.Count</td>
+                            <td>₱@sale.TotalAmount.ToString("N2")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+    }
+
+    @if (Model.RecordType is "All" or "Reservations")
+    {
+        <section class="tc-card p-0 overflow-hidden mb-4">
+            <h2 class="h5 fw-bold p-3 mb-0">Instrument reservations</h2>
+            <table class="table tc-admin-table align-middle mb-0">
+                <thead class="table-light"><tr><th>ID</th><th>Instrument</th><th>Customer</th><th>Pickup / return</th><th>Status</th></tr></thead>
+                <tbody>
+                    @if (Model.Reservations.Count == 0)
+                    {
+                        <tr><td colspan="5" class="text-center py-4 text-muted">No reservations match these filters.</td></tr>
+                    }
+                    @foreach (var reservation in Model.Reservations)
+                    {
+                        <tr>
+                            <td>#@reservation.Id</td>
+                            <td>@(reservation.Instrument?.Name ?? $"Instrument #{reservation.InstrumentId}")</td>
+                            <td title="@reservation.CustomerId">@ShortId(reservation.CustomerId)</td>
+                            <td>@reservation.PickupDate?.ToString("d") / @reservation.ReturnDate?.ToString("d")</td>
+                            <td>@reservation.Status</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+    }
+
+    @if (Model.RecordType is "All" or "Studio Bookings")
+    {
+        <section class="tc-card p-0 overflow-hidden">
+            <h2 class="h5 fw-bold p-3 mb-0">Studio bookings</h2>
+            <table class="table tc-admin-table align-middle mb-0">
+                <thead class="table-light"><tr><th>Reference</th><th>Studio</th><th>Customer</th><th>Date / time</th><th>Status</th></tr></thead>
+                <tbody>
+                    @if (Model.StudioBookings.Count == 0)
+                    {
+                        <tr><td colspan="5" class="text-center py-4 text-muted">No studio bookings match these filters.</td></tr>
+                    }
+                    @foreach (var booking in Model.StudioBookings)
+                    {
+                        <tr>
+                            <td title="@booking.ReferenceCode">@ShortId(booking.ReferenceCode)</td>
+                            <td>@(booking.StudioRoom?.Name ?? $"Studio #{booking.StudioRoomId}")</td>
+                            <td title="@booking.CustomerId">@ShortId(booking.CustomerId)</td>
+                            <td>@booking.BookingDate.ToString("d")<br />@booking.TimeSlot</td>
+                            <td>@booking.Status</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+    }
+</div>

@@ -1,0 +1,355 @@
+@model IReadOnlyList<TuneCartASP.Models.Instrument>
+@{
+    ViewData["Title"] = "Instruments";
+    var selectedBrand = ViewBag.SelectedBrand as string;
+    var selectedCategory = ViewBag.NormalizedCategory as string;
+    var searchTerm = ViewBag.SearchTerm as string;
+    var catalogMode = ViewBag.CatalogMode as string ?? "buy";
+    var totalCount = (int)(ViewBag.TotalInstrumentCount ?? Model.Count);
+    var soldCounts = ViewBag.SoldCounts as IReadOnlyDictionary<int, int> ?? new Dictionary<int, int>();
+    var ratingSummaries = ViewBag.RatingSummaries as IReadOnlyDictionary<int, TuneCartASP.Models.InstrumentRatingSummary>
+        ?? new Dictionary<int, TuneCartASP.Models.InstrumentRatingSummary>();
+    var catalogItems = Model
+        .GroupBy(item => item.ImageUrl, StringComparer.OrdinalIgnoreCase)
+        .Select(group => group.First())
+        .ToList();
+    var flashDealPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "/images/guitar5.png", "/images/piano3.png", "/images/piano4.png",
+        "/images/piano5.png", "/images/piano6.png", "/images/piano7.png",
+        "/images/piano8.png", "/images/percussion2.png", "/images/percussion3.png",
+        "/images/percussion4.png", "/images/guitar6.png", "/images/guitar7.png",
+        "/images/guitar8.png", "/images/guitar9.png", "/images/guitar10.png",
+        "/images/guitar11.png", "/images/guitar12.png", "/images/guitar13.png",
+        "/images/guitar14.png", "/images/guitar15.png", "/images/guitar16.png",
+        "/images/guitar17.png"
+    };
+    var flashDeals = catalogItems
+        .Where(item => flashDealPaths.Contains(item.ImageUrl))
+        .Take(6)
+        .ToList();
+    var mallBrands = new[]
+    {
+        new { Name = "Blackstar", ProductImage = "/images/amp2.png" },
+        new { Name = "Fender", ProductImage = "/images/guitar1.png" },
+        new { Name = "Gretsch", ProductImage = "/images/guitar4.png" },
+        new { Name = "Epiphone", ProductImage = "/images/gutar3.png" },
+        new { Name = "Marshall", ProductImage = "/images/amp4.png" },
+        new { Name = "Shure", ProductImage = "/images/mic1.png" },
+        new { Name = "Roland", ProductImage = "/images/drum3.png" },
+        new { Name = "Yamaha", ProductImage = "/images/piano1.png" }
+    };
+}
+
+<div class="container py-4">
+    @if (TempData["Error"] is string error)
+    {
+        <div class="alert alert-danger">@error</div>
+    }
+    @if (TempData["Success"] is string success)
+    {
+        <div class="alert alert-success">@success</div>
+    }
+
+    <section id="storefrontHero" class="carousel slide tc-store-carousel" data-bs-ride="carousel" aria-label="TuneCart highlights">
+        <div class="carousel-indicators">
+            <button type="button" data-bs-target="#storefrontHero" data-bs-slide-to="0" class="active" aria-current="true" aria-label="Instruments"></button>
+            <button type="button" data-bs-target="#storefrontHero" data-bs-slide-to="1" aria-label="Reserve an instrument"></button>
+            <button type="button" data-bs-target="#storefrontHero" data-bs-slide-to="2" aria-label="Book a studio"></button>
+        </div>
+        <div class="carousel-inner">
+            <div class="carousel-item active tc-hero-slide tc-slide-instruments">
+                <div class="tc-slide-copy">
+                    <span class="tc-hero-pill">THE INSTRUMENT SHOP &bull; CALAPAN CITY</span>
+                    <h1>Find your next <span>sound.</span></h1>
+                    <p>Explore instruments for every stage, from your first practice to the next big performance.</p>
+                    <a class="btn btn-tc-yellow" href="#catalog">Shop instruments <span aria-hidden="true">&rarr;</span></a>
+                </div>
+            </div>
+            <div class="carousel-item tc-hero-slide tc-slide-reserve">
+                <div class="tc-slide-copy">
+                    <span class="tc-hero-pill">PLAY IT BEFORE YOU TAKE IT HOME</span>
+                    <h2>Reserve your next favorite.</h2>
+                    <p>Choose your gear and book a reservation that works for you.</p>
+                    <a class="btn btn-tc-yellow" asp-controller="Instruments" asp-action="Index" asp-route-mode="reserve">Reserve an instrument <span aria-hidden="true">&rarr;</span></a>
+                </div>
+            </div>
+            <div class="carousel-item tc-hero-slide tc-slide-studio">
+                <div class="tc-slide-copy">
+                    <span class="tc-hero-pill">MAKE SOME ROOM FOR SOUND</span>
+                    <h2>Your next session starts here.</h2>
+                    <p>Book a TuneCart studio for your next rehearsal or recording session.</p>
+                    <a class="btn btn-tc-yellow" asp-controller="StudioBookings" asp-action="Index">Book studio time <span aria-hidden="true">&rarr;</span></a>
+                </div>
+            </div>
+        </div>
+        <button class="carousel-control-prev" type="button" data-bs-target="#storefrontHero" data-bs-slide="prev" aria-label="Previous slide"><span class="carousel-control-prev-icon" aria-hidden="true"></span></button>
+        <button class="carousel-control-next" type="button" data-bs-target="#storefrontHero" data-bs-slide="next" aria-label="Next slide"><span class="carousel-control-next-icon" aria-hidden="true"></span></button>
+    </section>
+
+    <section class="tc-category-grid" aria-label="Shop departments">
+        <a class="tc-department-card" asp-controller="Instruments" asp-action="Index" asp-route-category="Guitars"><span class="tc-department-icon">♫</span><strong>Guitars</strong><small>Find your signature sound</small></a>
+        <a class="tc-department-card" asp-controller="Instruments" asp-action="Index" asp-route-category="Drums & Percussion"><span class="tc-department-icon">◉</span><strong>Drums &amp; percussion</strong><small>Set the rhythm</small></a>
+        <a class="tc-department-card" asp-controller="Instruments" asp-action="Index" asp-route-category="Amps & Speakers"><span class="tc-department-icon">▤</span><strong>Amps &amp; speakers</strong><small>Turn it up</small></a>
+        <a class="tc-department-card" asp-controller="StudioBookings" asp-action="Index"><span class="tc-department-icon">♫</span><strong>Studio time</strong><small>Make room to create</small></a>
+    </section>
+
+    <section class="tc-flash-deals tc-flash-deals-card" aria-labelledby="flash-deals-heading">
+        <header class="tc-showcase-header">
+            <div class="tc-showcase-title-wrap">
+                <span class="tc-showcase-icon" aria-hidden="true">⚡</span>
+                <h2 id="flash-deals-heading">FLASH DEALS</h2>
+                <div class="tc-flash-countdown" id="flashCountdown" role="timer" aria-label="Flash deals countdown">
+                    <span data-countdown-hours>02</span><b>:</b>
+                    <span data-countdown-minutes>35</span><b>:</b>
+                    <span data-countdown-seconds>00</span>
+                </div>
+            </div>
+            <a asp-action="Index" class="tc-showcase-see-all">See All <span aria-hidden="true">&gt;</span></a>
+        </header>
+        <div class="tc-flash-grid">
+            @foreach (var deal in flashDeals)
+            {
+                <a asp-action="Details" asp-route-id="@deal.Id" class="tc-flash-product" aria-label="View flash deal @deal.Name">
+                    <div class="tc-flash-media">
+                        <img src="@deal.ImageUrl" alt="@deal.Name" loading="lazy" />
+                        <span class="tc-flash-discount">-@(deal.DiscountPercent > 0 ? deal.DiscountPercent : 15)%</span>
+                        <span class="tc-flash-installment">0% INTEREST</span>
+                    </div>
+                    <strong class="tc-flash-price">₱@deal.Price.ToString("N2")</strong>
+                    <div class="tc-flash-progress" aria-label="Selling fast">
+                        <span style="width: 82%"></span>
+                        <small><span aria-hidden="true">🔥</span> SELLING FAST</small>
+                    </div>
+                </a>
+            }
+        </div>
+    </section>
+
+    <div class="tc-promo-split">
+        <a asp-action="Index" class="tc-promo-banner tc-promo-banner-left">
+            <img src="~/images/promo-banner-left.jpeg" alt="TuneCart promotional offer" loading="lazy" />
+        </a>
+        <a asp-action="Index" class="tc-promo-banner tc-promo-banner-right">
+            <img src="~/images/promo-banner-right.jpeg" alt="TuneCart featured promotion" loading="lazy" />
+        </a>
+    </div>
+
+    <section class="tc-mall-section tc-mall-card" aria-labelledby="mall-heading">
+        <header class="tc-showcase-header tc-mall-header">
+            <div class="tc-showcase-title-wrap">
+                <h2 id="mall-heading">TUNECART MALL</h2>
+                <div class="tc-mall-trust" aria-label="TuneCart Mall guarantees">
+                    <span><b aria-hidden="true">✓</b> 100% Authentic</span>
+                    <span><b aria-hidden="true">✓</b> 15-Day Returns</span>
+                    <span><b aria-hidden="true">✓</b> Guaranteed Delivery</span>
+                </div>
+            </div>
+            <a asp-action="Index" class="tc-showcase-see-all">See All <span aria-hidden="true">&gt;</span></a>
+        </header>
+        <div class="tc-mall-layout">
+            <a asp-action="Index" class="tc-mall-hero">
+                <img src="~/images/mall-hero-banner.jpeg" alt="Shop official TuneCart Mall brands" loading="lazy" />
+            </a>
+            <div class="tc-mall-grid">
+                @for (var index = 1; index <= mallBrands.Length; index++)
+                {
+                    var brand = mallBrands[index - 1];
+                    <a asp-action="Index" asp-route-brand="@brand.Name" class="tc-mall-brand-card" aria-label="Shop @brand.Name">
+                        <div class="tc-mall-brand-media">
+                            <img src="@brand.ProductImage"
+                                 alt="@brand.Name product"
+                                 loading="lazy" />
+                        </div>
+                        <span class="tc-mall-logo-pill">
+                            <img src="@($"/images/logo-brand-{index}.png")"
+                                 alt="@brand.Name logo"
+                                 loading="lazy" />
+                        </span>
+                        <strong>SHOP NOW</strong>
+                    </a>
+                }
+            </div>
+        </div>
+    </section>
+
+    <nav class="tc-brand-strip mt-2" aria-label="Filter instruments by category">
+        <a class="tc-brand-filter @(string.IsNullOrEmpty(selectedCategory) ? "is-selected" : "")"
+           asp-action="Index" asp-route-brand="@selectedBrand" asp-route-q="@searchTerm" asp-route-mode="@catalogMode">All categories</a>
+        @foreach (var category in TuneCartASP.Models.InstrumentCategories.All)
+        {
+            <a class="tc-brand-filter @(string.Equals(selectedCategory, category, StringComparison.OrdinalIgnoreCase) ? "is-selected" : "")"
+               asp-action="Index" asp-route-brand="@selectedBrand" asp-route-q="@searchTerm" asp-route-mode="@catalogMode" asp-route-category="@category">@category</a>
+        }
+    </nav>
+
+    <section id="catalog" aria-labelledby="catalog-heading">
+        <div class="tc-catalog-heading">
+            <div>
+                <span class="tc-section-label">TUNECART PICKS</span>
+                <h2 id="catalog-heading">Shop instruments &amp; deals</h2>
+            </div>
+            <div class="tc-catalog-meta">
+                <p>@(string.IsNullOrWhiteSpace(searchTerm) && string.IsNullOrWhiteSpace(selectedCategory) ? "Shop or reserve guitars, drums, amplifiers, and more." : $"Results for {searchTerm ?? selectedCategory}")</p>
+                <span>@Model.Count @(Model.Count == 1 ? "instrument" : "instruments")</span>
+            </div>
+        </div>
+
+        <div class="row g-4" id="instrumentGrid">
+            @foreach (var item in catalogItems)
+            {
+                <div class="tc-product-column col-12 col-sm-6 col-md-4 col-lg-3"
+                     data-instrument-brand="@item.Brand">
+                    <article class="tc-card tc-product-card card h-100 card-body d-flex flex-column">
+                        <div>
+                            <div class="tc-product-image-wrap">
+                                @if (item.ListingMode != TuneCartASP.Models.InstrumentListingModes.RentOnly
+                                    && item.DiscountPercent > 0)
+                                {
+                                    <span class="tc-ecom-card-discount">-@item.DiscountPercent%</span>
+                                }
+                                <a asp-action="Details" asp-route-id="@item.Id" class="tc-product-image-link" aria-label="View @item.Name">
+                                    <div class="tc-product-image">
+                                        <img src="@item.ImageUrl" alt="@item.Name" loading="lazy" onerror="window.tcHandleInstrumentImageError(this)" />
+                                    </div>
+                                </a>
+                            </div>
+                            @if (item.StockQuantity > 0)
+                            {
+                                <span class="tc-badge-stock">@(item.StockQuantity <= 2 ? $"Only {item.StockQuantity} left" : "In Stock")</span>
+                            }
+                            else
+                            {
+                                <span class="tc-badge-stock tc-badge-stock-empty">Out of stock</span>
+                            }
+                            <span class="tc-listing-mode-badge @(item.ListingMode == TuneCartASP.Models.InstrumentListingModes.RentOnly ? "tc-listing-mode-rent" : "tc-listing-mode-sale")">
+                                @(item.ListingMode == TuneCartASP.Models.InstrumentListingModes.RentOnly
+                                    ? "FOR RENT / RESERVATION"
+                                    : item.ListingMode == TuneCartASP.Models.InstrumentListingModes.SaleOnly ? "FOR SALE" : "BUY OR RESERVE")
+                            </span>
+                            <div class="tc-product-category">@item.Category</div>
+                            <h3 class="tc-product-title">@item.Name</h3>
+                        </div>
+                        <div class="tc-product-footer mt-auto">
+                            <span class="tc-ecom-verified">TuneCart Verified</span>
+                            <div class="tc-ecom-card-bottom">
+                                <strong>@(item.ListingMode == TuneCartASP.Models.InstrumentListingModes.RentOnly
+                                    ? $"₱{item.DailyRentalRate?.ToString("N2")} / day"
+                                    : $"₱{item.Price:N2}")</strong>
+                                @{
+                                    var rating = ratingSummaries.GetValueOrDefault(item.Id);
+                                }
+                                <span>@(rating?.ReviewCount > 0 ? $"★ {rating.AverageRating:0.0}" : "No ratings") · @soldCounts.GetValueOrDefault(item.Id) sold</span>
+                            </div>
+                            <div class="tc-product-actions">
+                                @if (User.Identity?.IsAuthenticated != true || User.IsInRole("Customer"))
+                                {
+                                    @if (catalogMode == "reserve")
+                                    {
+                                        <a asp-action="Details" asp-route-id="@item.Id" asp-route-mode="reserve"
+                                           class="btn btn-outline-dark rounded-pill w-100 d-flex align-items-center justify-content-center text-nowrap" style="height: 36px;">Reserve Instrument</a>
+                                    }
+                                    else if (item.ListingMode == TuneCartASP.Models.InstrumentListingModes.SaleOnly)
+                                    {
+                                        <div class="d-flex gap-2 w-100">
+                                            @if (item.StockQuantity > 0)
+                                            {
+                                                <form asp-controller="Cart" asp-action="AddToCart" method="post" class="flex-fill" data-ajax-cart>
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="instrumentId" value="@item.Id" />
+                                                    <input type="hidden" name="quantity" value="1" />
+                                                    <button type="submit" class="btn btn-outline-dark rounded-pill flex-fill w-100 text-nowrap" style="height: 36px;">Add to Cart</button>
+                                                </form>
+                                            }
+                                            <a asp-action="Details" asp-route-id="@item.Id" asp-route-mode="buy"
+                                               class="btn btn-tc-gold rounded-pill flex-fill d-flex align-items-center justify-content-center text-nowrap" style="height: 36px;">Buy Now</a>
+                                        </div>
+                                    }
+                                }
+                                else if (User.IsInRole("Manager"))
+                                {
+                                    <a asp-controller="Manager" asp-action="EditInstrument" asp-route-id="@item.Id" class="btn btn-tc-outline">Edit Instrument</a>
+                                }
+                                else if (User.IsInRole("Staff"))
+                                {
+                                    <a asp-controller="Staff" asp-action="Dashboard" asp-fragment="pos-section" class="btn btn-tc-outline">Process in POS</a>
+                                }
+                            </div>
+                        </div>
+                    </article>
+                </div>
+            }
+            <div class="col-12 tc-empty-filter" id="catalogEmptyState" hidden role="status">
+                <div class="alert alert-info mb-0" id="catalogEmptyMessage"></div>
+            </div>
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const countdown = document.getElementById('flashCountdown');
+            if (countdown) {
+                const hours = countdown.querySelector('[data-countdown-hours]');
+                const minutes = countdown.querySelector('[data-countdown-minutes]');
+                const seconds = countdown.querySelector('[data-countdown-seconds]');
+                let remaining = (2 * 60 * 60) + (35 * 60);
+                const renderCountdown = () => {
+                    hours.textContent = String(Math.floor(remaining / 3600)).padStart(2, '0');
+                    minutes.textContent = String(Math.floor((remaining % 3600) / 60)).padStart(2, '0');
+                    seconds.textContent = String(remaining % 60).padStart(2, '0');
+                };
+                renderCountdown();
+                window.setInterval(() => {
+                    remaining = remaining > 0 ? remaining - 1 : (2 * 60 * 60) + (35 * 60);
+                    renderCountdown();
+                }, 1000);
+            }
+
+            const filters = [...document.querySelectorAll('[data-brand-filter]')];
+            const products = [...document.querySelectorAll('[data-instrument-brand]')];
+            const emptyState = document.getElementById('catalogEmptyState');
+            const emptyMessage = document.getElementById('catalogEmptyMessage');
+            const initialBrand = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(selectedBrand ?? string.Empty));
+
+            const applyFilter = (brand, updateAddress) => {
+                let visibleCount = 0;
+                products.forEach(product => {
+                    const matches = !brand || product.dataset.instrumentBrand.toLowerCase() === brand.toLowerCase();
+                    product.hidden = !matches;
+                    if (matches) visibleCount++;
+                });
+
+                filters.forEach(filter => {
+                    const selected = (filter.dataset.brandFilter || '').toLowerCase() === brand.toLowerCase();
+                    filter.classList.toggle('is-selected', selected);
+                    if (selected) filter.setAttribute('aria-current', 'true');
+                    else filter.removeAttribute('aria-current');
+                });
+
+                emptyState.hidden = visibleCount > 0;
+                emptyMessage.textContent = products.length === 0
+                    ? 'No instruments have been added yet. Please check back soon.'
+                    : `No instruments match ${brand}. Choose another brand or view all instruments.`;
+
+                if (updateAddress) {
+                    const url = new URL(window.location.href);
+                    if (brand) url.searchParams.set('brand', brand);
+                    else url.searchParams.delete('brand');
+                    const hash = url.hash || '#catalog';
+                    window.history.replaceState(null, '', `${url.pathname}${url.search}${hash}`);
+                }
+            };
+
+            filters.forEach(filter => {
+                filter.addEventListener('click', event => {
+                    event.preventDefault();
+                    applyFilter(filter.dataset.brandFilter || '', true);
+                });
+            });
+
+            applyFilter(initialBrand, false);
+        })();
+    </script>
+}

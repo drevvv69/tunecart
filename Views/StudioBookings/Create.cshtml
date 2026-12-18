@@ -1,0 +1,178 @@
+@model IReadOnlyList<TuneCartASP.Models.StudioShowcaseViewModel>
+@{
+    ViewData["Title"] = "Find a Studio";
+    var towns = new[]
+    {
+        new { Name = "Calapan City", Slug = "calapan-city", Image = "/images/Calapan.png", Count = Model.Count(studio => studio.TownSlug == "calapan-city") },
+        new { Name = "Victoria", Slug = "victoria", Image = "/images/victoria.png", Count = Model.Count(studio => studio.TownSlug == "victoria") },
+        new { Name = "Naujan", Slug = "naujan", Image = "/images/Naujan.png", Count = Model.Count(studio => studio.TownSlug == "naujan") },
+        new { Name = "Pinamalayan", Slug = "pinamalayan", Image = "/images/pinamalayan.png", Count = Model.Count(studio => studio.TownSlug == "pinamalayan") },
+        new { Name = "Roxas", Slug = "roxas", Image = "/images/roxas.png", Count = Model.Count(studio => studio.TownSlug == "roxas") },
+        new { Name = "Puerto Galera", Slug = "puerto-galera", Image = "/images/puerto-galera.png", Count = Model.Count(studio => studio.TownSlug == "puerto-galera") }
+    };
+}
+
+<div class="tc-studio-booking-page">
+    <header class="tc-mindoro-hero">
+        <div class="tc-mindoro-hero-copy">
+            <span>THE TUNECART STUDIO &bull; ORIENTAL MINDORO</span>
+            <h1>Find Studio in Mindoro</h1>
+            <p>Explore partner recording rooms and rehearsal spaces across Oriental Mindoro.</p>
+            <button type="button" class="tc-all-locations is-active" id="allLocations" aria-pressed="true">ALL LOCATIONS</button>
+        </div>
+    </header>
+
+    <section class="tc-location-section" aria-label="Explore towns in Oriental Mindoro">
+        <div class="tc-location-heading">
+            <div>
+                <span class="tc-section-label">FIND YOUR SESSION</span>
+                <h2>Explore studios by location</h2>
+            </div>
+            <div class="tc-town-controls" aria-label="Town carousel controls">
+                <button type="button" class="tc-town-arrow" id="previousTown" aria-label="Scroll to previous towns">&larr;</button>
+                <button type="button" class="tc-town-arrow" id="nextTown" aria-label="Scroll to next towns">&rarr;</button>
+            </div>
+        </div>
+        <div class="tc-town-carousel" id="townCarousel">
+            @foreach (var town in towns)
+            {
+                <button type="button"
+                        class="tc-town-card"
+                        data-town-filter="@town.Slug"
+                        aria-pressed="false">
+                    <img src="@town.Image" alt="" loading="lazy" onerror="this.onerror=null;this.src='/images/auth-studio-bg.svg';" />
+                    <span class="tc-town-card-shade" aria-hidden="true"></span>
+                    <span class="tc-town-card-copy">
+                        <strong>@town.Name</strong>
+                        <span>@town.Count listed studio@(town.Count == 1 ? string.Empty : "s")</span>
+                    </span>
+                </button>
+            }
+        </div>
+        <p class="tc-location-filter-message" id="locationFilterMessage" aria-live="polite">Showing all @Model.Count studios.</p>
+    </section>
+
+    <div class="tc-studio-booking-main">
+        @if (TempData["Error"] is string error)
+        {
+            <div class="alert alert-danger" role="alert">@error</div>
+        }
+        @if (TempData["Success"] is string success)
+        {
+            <div class="alert alert-success" role="status">@success</div>
+        }
+
+        <section class="tc-studio-grid-section" aria-labelledby="room-step-heading">
+            <div class="tc-studio-grid-heading">
+                <div>
+                    <span class="tc-section-label">CHOOSE YOUR SPACE</span>
+                    <h2 id="room-step-heading" class="tc-booking-step-title"><span>01</span> Choose a studio room</h2>
+                </div>
+                <p id="locationFilterMessageGrid">Select a studio to view details and choose your rental time.</p>
+            </div>
+            @if (Model.Count == 0)
+            {
+                <p class="tc-empty-message mb-0">No studio rooms are available yet. Please check back after the Admin adds a room.</p>
+            }
+            else
+            {
+                <div class="tc-studio-hero-grid">
+                    @foreach (var studio in Model)
+                    {
+                        <a class="tc-studio-listing-card"
+                           asp-controller="StudioBookings"
+                           asp-action="Book"
+                           asp-route-studioId="@studio.Room.Id"
+                           data-town-slug="@studio.TownSlug"
+                           aria-label="View @studio.Room.Name and book by the hour">
+                            <span class="tc-studio-hero-photo">
+                                <img src="@studio.ImagePath" alt="@studio.Room.Name" loading="lazy" onerror="this.onerror=null;this.src='/images/auth-studio-bg.svg';" />
+                                <span class="tc-studio-hero-rate">₱@studio.Room.HourlyRate.ToString("N2")/hour</span>
+                            </span>
+                            <span class="tc-studio-hero-copy">
+                                <span class="tc-studio-hero-title">
+                                    <strong>@studio.Room.Name</strong>
+                                    <span class="tc-studio-listing-arrow" aria-hidden="true">&rarr;</span>
+                                </span>
+                                <span class="tc-studio-hero-description">@(string.IsNullOrWhiteSpace(studio.Room.Description) ? "A welcoming studio space in Mindoro." : studio.Room.Description)</span>
+                                <span class="tc-studio-town-tag">@studio.TownName</span>
+                                <span class="tc-studio-specs tc-room-specs">
+                                    @foreach (var spec in studio.Equipment)
+                                    {
+                                        <span>@spec</span>
+                                    }
+                                </span>
+                                <span class="tc-studio-open-link">VIEW STUDIO &amp; CHOOSE TIME</span>
+                            </span>
+                        </a>
+                        @if (User.IsInRole("Manager"))
+                        {
+                            <a class="btn btn-tc-yellow mt-2 px-4 py-2"
+                               asp-controller="Manager"
+                               asp-action="EditStudioRoom"
+                               asp-route-id="@studio.Room.Id">Edit Room</a>
+                        }
+                        else if (User.IsInRole("Staff"))
+                        {
+                            <a class="btn btn-tc-yellow mt-2 px-4 py-2"
+                               asp-controller="Staff"
+                               asp-action="Dashboard"
+                               asp-fragment="studio-bookings-section">Process bookings</a>
+                        }
+                    }
+                </div>
+            }
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const townCards = [...document.querySelectorAll('.tc-town-card')];
+            const studioCards = [...document.querySelectorAll('.tc-studio-listing-card')];
+            const townCarousel = document.getElementById('townCarousel');
+            const filterMessage = document.getElementById('locationFilterMessage');
+            const gridMessage = document.getElementById('locationFilterMessageGrid');
+            const allLocations = document.getElementById('allLocations');
+
+            const setLocationFilter = townSlug => {
+                const townCard = townCards.find(card => card.dataset.townFilter === townSlug);
+                const townName = townCard?.querySelector('strong')?.textContent ?? '';
+                const matchingStudios = studioCards.filter(card => !townSlug || card.dataset.townSlug === townSlug);
+                townCards.forEach(card => {
+                    const active = card === townCard;
+                    card.classList.toggle('is-active', active);
+                    card.setAttribute('aria-pressed', active.toString());
+                });
+                studioCards.forEach(card => {
+                    card.classList.toggle('is-not-match', Boolean(townSlug) && card.dataset.townSlug !== townSlug);
+                });
+
+                let message = `Showing all ${studioCards.length} studios. Select one to view details and choose a rental time.`;
+                if (townSlug && matchingStudios.length > 0) {
+                    message = `Showing ${matchingStudios.length} studio${matchingStudios.length === 1 ? '' : 's'} in ${townName}. Select one to choose a rental time.`;
+                } else if (townSlug) {
+                    message = `No studios are listed in ${townName} yet. All currently listed studios are in Calapan City.`;
+                }
+                filterMessage.textContent = message;
+                gridMessage.textContent = message;
+                allLocations.classList.toggle('is-active', !townSlug);
+                allLocations.setAttribute('aria-pressed', (!townSlug).toString());
+            };
+
+            allLocations.addEventListener('click', () => setLocationFilter(''));
+            townCards.forEach(card => {
+                card.addEventListener('click', () => setLocationFilter(card.dataset.townFilter));
+            });
+            document.getElementById('previousTown').addEventListener('click', () => {
+                const step = townCards.length ? townCards[0].getBoundingClientRect().width + 16 : townCarousel.clientWidth * 0.8;
+                townCarousel.scrollBy({ left: -step, behavior: 'smooth' });
+            });
+            document.getElementById('nextTown').addEventListener('click', () => {
+                const step = townCards.length ? townCards[0].getBoundingClientRect().width + 16 : townCarousel.clientWidth * 0.8;
+                townCarousel.scrollBy({ left: step, behavior: 'smooth' });
+            });
+        })();
+    </script>
+}

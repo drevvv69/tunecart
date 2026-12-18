@@ -1,0 +1,152 @@
+@model TuneCartASP.Models.AuditTrailViewModel
+@{
+    ViewData["Title"] = "Audit Trail";
+    string FriendlyEvent(string action) => action switch
+    {
+        "LOGIN" or "SIGNED_IN" => "Signed in",
+        "EXPORT_AUDIT_CSV" or "EXPORT_USERS_CSV" => "Exported CSV",
+        "EXPORT_AUDIT_PDF" => "Exported PDF",
+        "ROLE_CHANGE" => "Updated Role",
+        "ONLINE_ORDER" or "CUSTOMER_SALE" => "Placed Order",
+        "STUDIO_BOOKING" or "BOOKING_REQUEST" => "Booked Studio",
+        "RESERVATION_REQUEST" => "Requested Rental",
+        _ => action.Replace('_', ' ')
+    };
+}
+
+<section class="tc-admin-page">
+    <header class="tc-admin-page-heading">
+        <div>
+            <span class="tc-admin-eyebrow">SYSTEM ADMINISTRATION</span>
+            <h1>Audit &amp; historical records</h1>
+            <p>Review system-wide security and administrative activity.</p>
+        </div>
+    </header>
+
+    <nav class="tc-admin-tabs" aria-label="Admin records">
+        <a asp-action="AuditTrail" class="is-selected">Audit trail</a>
+        <a asp-action="HistoricalRecords">Historical records</a>
+    </nav>
+
+    <section class="tc-admin-record-card">
+        <header class="tc-admin-record-heading">
+            <div>
+                <h2>Audit trail — System-wide security and administrative activity.</h2>
+                <span class="tc-admin-count-pill">@Model.TotalCount events</span>
+            </div>
+            <div class="dropdown">
+                <button class="tc-admin-secondary-button dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Export</button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><a class="dropdown-item" asp-action="ExportAuditCsv" asp-route-search="@Model.Search" asp-route-user="@Model.User" asp-route-timeRange="@Model.TimeRange" asp-route-startDate="@Model.StartDate?.ToString("yyyy-MM-dd")" asp-route-endDate="@Model.EndDate?.ToString("yyyy-MM-dd")">Export as CSV (.csv)</a></li>
+                    <li><a class="dropdown-item" asp-action="ExportAuditPdf" asp-route-search="@Model.Search" asp-route-user="@Model.User" asp-route-timeRange="@Model.TimeRange" asp-route-startDate="@Model.StartDate?.ToString("yyyy-MM-dd")" asp-route-endDate="@Model.EndDate?.ToString("yyyy-MM-dd")">Export as PDF (.pdf)</a></li>
+                </ul>
+            </div>
+        </header>
+
+        <form method="get" asp-action="AuditTrail" class="tc-admin-audit-filter">
+            <div class="tc-admin-filter-search">
+                <label for="search">Search events or details</label>
+                <input id="search" name="search" value="@Model.Search" class="form-control" placeholder="Search events or details..." />
+            </div>
+            <div>
+                <label for="user">User</label>
+                <input id="user" name="user" value="@Model.User" class="form-control" placeholder="Name or email" />
+            </div>
+            <div>
+                <label for="timeRange">Time range</label>
+                <select id="timeRange" name="timeRange" class="form-select">
+                    @foreach (var range in new[] { "All time", "Last 24 hours", "Last 7 days", "Last 30 days" })
+                    {
+                        <option value="@range" selected="@(Model.TimeRange == range ? "selected" : null)">@range</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label for="startDate">Start date</label>
+                <input id="startDate" name="startDate" type="date" value="@Model.StartDate?.ToString("yyyy-MM-dd")" class="form-control" />
+            </div>
+            <div>
+                <label for="endDate">End date</label>
+                <input id="endDate" name="endDate" type="date" value="@Model.EndDate?.ToString("yyyy-MM-dd")" class="form-control" />
+            </div>
+            <button type="submit" class="tc-admin-filter-button">Filter</button>
+            <a asp-action="AuditTrail" class="tc-admin-reset-button">Reset</a>
+        </form>
+
+        <div class="tc-admin-table-wrap">
+            <table class="tc-admin-data-table tc-admin-audit-table">
+                <thead><tr><th>EVENT</th><th>USER</th><th>TARGET</th><th>TIME</th></tr></thead>
+                <tbody>
+                    @if (Model.Entries.Count == 0)
+                    {
+                        <tr><td colspan="4" class="tc-admin-empty-row">No audit events match these filters.</td></tr>
+                    }
+                    @foreach (var entry in Model.Entries)
+                    {
+                        var localTime = entry.Timestamp.ToLocalTime();
+                        <tr>
+                            <td><strong>@FriendlyEvent(entry.Action)</strong><small>@entry.Module</small></td>
+                            <td>@entry.UserEmail<small>@entry.UserRole</small></td>
+                            <td class="tc-admin-audit-target tc-admin-reference-target">@entry.Description</td>
+                            <td>@(localTime.Date == DateTime.Today ? $"Today, {localTime:h:mm tt}" : localTime.ToString("MMM dd, yyyy h:mm tt"))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    @section Scripts {
+        <script>
+            (() => {
+                const referencePattern = /\b((?:STU|INV|POS)-[A-Za-z0-9-]*?)([a-f0-9]{32})\b/gi;
+                document.querySelectorAll(".tc-admin-reference-target").forEach(cell => {
+                    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+                    const textNodes = [];
+                    while (walker.nextNode()) textNodes.push(walker.currentNode);
+
+                    for (const textNode of textNodes) {
+                        const text = textNode.nodeValue || "";
+                        referencePattern.lastIndex = 0;
+                        if (!referencePattern.test(text)) continue;
+                        referencePattern.lastIndex = 0;
+                        const fragment = document.createDocumentFragment();
+                        let lastIndex = 0;
+                        for (const match of text.matchAll(referencePattern)) {
+                            fragment.append(document.createTextNode(text.slice(lastIndex, match.index)));
+                            const fullReference = match[0];
+                            const shortReference = `#${match[1]}${match[2].slice(0, 6).toUpperCase()}`;
+                            const copyButton = document.createElement("button");
+                            copyButton.type = "button";
+                            copyButton.className = "tc-admin-reference-chip";
+                            copyButton.textContent = shortReference;
+                            copyButton.title = `Copy full reference: ${fullReference}`;
+                            copyButton.setAttribute("aria-label", `Copy reference ${shortReference}`);
+                            copyButton.dataset.copyReference = fullReference;
+                            fragment.append(copyButton);
+                            lastIndex = match.index + fullReference.length;
+                        }
+                        fragment.append(document.createTextNode(text.slice(lastIndex)));
+                        textNode.parentNode.replaceChild(fragment, textNode);
+                    }
+                });
+
+                document.addEventListener("click", async event => {
+                    const button = event.target.closest("[data-copy-reference]");
+                    if (!button) return;
+                    try {
+                        await navigator.clipboard.writeText(button.dataset.copyReference);
+                        button.dataset.copied = "true";
+                        button.title = "Copied full reference";
+                        window.setTimeout(() => {
+                            button.dataset.copied = "false";
+                            button.title = `Copy full reference: ${button.dataset.copyReference}`;
+                        }, 1400);
+                    } catch {
+                        button.title = "Copy unavailable in this browser";
+                    }
+                });
+            })();
+        </script>
+    }
+</section>

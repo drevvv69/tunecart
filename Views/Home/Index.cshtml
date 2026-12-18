@@ -1,0 +1,282 @@
+﻿@model IReadOnlyList<TuneCartASP.Models.Instrument>
+@{
+    ViewData["Title"] = "TuneCart";
+    var studios = ViewBag.StudioShowcases as IReadOnlyList<TuneCartASP.Models.StudioShowcaseViewModel> ?? [];
+    var soldCounts = ViewBag.SoldCounts as IReadOnlyDictionary<int, int> ?? new Dictionary<int, int>();
+    var ratingSummaries = ViewBag.RatingSummaries as IReadOnlyDictionary<int, TuneCartASP.Models.InstrumentRatingSummary>
+        ?? new Dictionary<int, TuneCartASP.Models.InstrumentRatingSummary>();
+    var brands = new[] { "Blackstar", "Fender", "Gretsch", "Epiphone", "Yamaha" };
+    var catalogItems = Model
+        .GroupBy(item => item.ImageUrl, StringComparer.OrdinalIgnoreCase)
+        .Select(group => group.First())
+        .ToList();
+    var flashDealPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "/images/guitar5.png", "/images/piano3.png", "/images/piano4.png",
+        "/images/piano5.png", "/images/piano6.png", "/images/piano7.png",
+        "/images/piano8.png", "/images/percussion2.png", "/images/percussion3.png",
+        "/images/percussion4.png", "/images/guitar6.png", "/images/guitar7.png",
+        "/images/guitar8.png", "/images/guitar9.png", "/images/guitar10.png",
+        "/images/guitar11.png", "/images/guitar12.png", "/images/guitar13.png",
+        "/images/guitar14.png", "/images/guitar15.png", "/images/guitar16.png",
+        "/images/guitar17.png"
+    };
+    var flashDeals = catalogItems
+        .Where(item => flashDealPaths.Contains(item.ImageUrl))
+        .Take(6)
+        .ToList();
+    var mallBrands = new[]
+    {
+        new { Name = "Blackstar", ProductImage = "/images/amp2.png" },
+        new { Name = "Fender", ProductImage = "/images/guitar1.png" },
+        new { Name = "Gretsch", ProductImage = "/images/guitar4.png" },
+        new { Name = "Epiphone", ProductImage = "/images/gutar3.png" },
+        new { Name = "Marshall", ProductImage = "/images/amp4.png" },
+        new { Name = "Shure", ProductImage = "/images/mic1.png" },
+        new { Name = "Roland", ProductImage = "/images/drum3.png" },
+        new { Name = "Yamaha", ProductImage = "/images/piano1.png" }
+    };
+    var testimonials = new[]
+    {
+        new { Quote = "The room sounded balanced, and the gear made our tracking session feel effortless. Booking was straightforward from start to finish.", Name = "Miguel R.", Role = "Local Band Vocalist" },
+        new { Quote = "The space was comfortable and quiet, with clear monitoring for every take. It was easy to book the time that worked for us.", Name = "Clarisse D.", Role = "Podcast Host" },
+        new { Quote = "Great rehearsal acoustics and a smooth check-in. We could focus on playing instead of sorting out the setup.", Name = "Jomar T.", Role = "Session Guitarist" }
+    };
+}
+
+<div class="tc-showcase-sections">
+    <section class="tc-flash-deals-card" aria-labelledby="flash-deals-heading">
+        <header class="tc-showcase-header">
+            <div class="tc-showcase-title-wrap">
+                <span class="tc-showcase-icon" aria-hidden="true">⚡</span>
+                <h2 id="flash-deals-heading">FLASH DEALS</h2>
+                <div class="tc-flash-countdown" id="flashCountdown" role="timer" aria-label="Flash deals countdown">
+                    <span data-countdown-hours>02</span>
+                    <b>:</b>
+                    <span data-countdown-minutes>35</span>
+                    <b>:</b>
+                    <span data-countdown-seconds>00</span>
+                </div>
+            </div>
+            <a asp-controller="Instruments" asp-action="Index" class="tc-showcase-see-all">See All <span aria-hidden="true">&gt;</span></a>
+        </header>
+
+        <div class="tc-flash-grid">
+            @foreach (var deal in flashDeals)
+            {
+                <a asp-controller="Instruments" asp-action="Details" asp-route-id="@deal.Id"
+                   class="tc-flash-product" aria-label="View flash deal @deal.Name">
+                    <div class="tc-flash-media">
+                        <img src="@deal.ImageUrl" alt="@deal.Name" loading="lazy" />
+                        <span class="tc-flash-discount">-@(deal.DiscountPercent > 0 ? deal.DiscountPercent : 15)%</span>
+                        <span class="tc-flash-installment">0% INTEREST</span>
+                    </div>
+                    <strong class="tc-flash-price">₱@deal.Price.ToString("N2")</strong>
+                    <div class="tc-flash-progress" aria-label="Selling fast">
+                        <span style="width: 82%"></span>
+                        <small><span aria-hidden="true">🔥</span> SELLING FAST</small>
+                    </div>
+                </a>
+            }
+        </div>
+    </section>
+
+    <div class="tc-promo-split">
+        <a asp-controller="Instruments" asp-action="Index" class="tc-promo-banner tc-promo-banner-left">
+            <img src="~/images/promo-banner-left.jpeg" alt="TuneCart promotional offer" loading="lazy" />
+        </a>
+        <a asp-controller="Instruments" asp-action="Index" class="tc-promo-banner tc-promo-banner-right">
+            <img src="~/images/promo-banner-right.jpeg" alt="TuneCart featured promotion" loading="lazy" />
+        </a>
+    </div>
+
+    <section class="tc-mall-card" aria-labelledby="mall-heading">
+        <header class="tc-showcase-header tc-mall-header">
+            <div class="tc-showcase-title-wrap">
+                <h2 id="mall-heading">TUNECART MALL</h2>
+                <div class="tc-mall-trust" aria-label="TuneCart Mall guarantees">
+                    <span><b aria-hidden="true">✓</b> 100% Authentic</span>
+                    <span><b aria-hidden="true">✓</b> 15-Day Returns</span>
+                    <span><b aria-hidden="true">✓</b> Guaranteed Delivery</span>
+                </div>
+            </div>
+            <a asp-controller="Instruments" asp-action="Index" class="tc-showcase-see-all">See All <span aria-hidden="true">&gt;</span></a>
+        </header>
+
+        <div class="tc-mall-layout">
+            <a asp-controller="Instruments" asp-action="Index" class="tc-mall-hero">
+                <img src="~/images/mall-hero-banner.jpeg" alt="Shop official TuneCart Mall brands" loading="lazy" />
+            </a>
+            <div class="tc-mall-grid">
+                @for (var index = 1; index <= mallBrands.Length; index++)
+                {
+                    var brand = mallBrands[index - 1];
+                    <a asp-controller="Instruments" asp-action="Index" asp-route-brand="@brand.Name"
+                       class="tc-mall-brand-card" aria-label="Shop @brand.Name">
+                        <div class="tc-mall-brand-media">
+                            <img src="@brand.ProductImage"
+                                 alt="@brand.Name product"
+                                 loading="lazy" />
+                        </div>
+                        <span class="tc-mall-logo-pill">
+                            <img src="@($"/images/logo-brand-{index}.png")"
+                                 alt="@brand.Name logo"
+                                 loading="lazy" />
+                        </span>
+                        <strong>SHOP NOW</strong>
+                    </a>
+                }
+            </div>
+        </div>
+    </section>
+</div>
+
+<div class="row g-4">
+@foreach (var item in catalogItems)
+{
+    var rating = ratingSummaries.GetValueOrDefault(item.Id);
+    var soldCount = soldCounts.GetValueOrDefault(item.Id);
+    <div class="col-12 col-sm-6 col-lg-3">
+        <article class="card h-100">
+            <div class="card-body d-flex flex-column p-3">
+    <!-- Status & Listing Mode Badges -->
+    <div class="d-flex flex-wrap gap-1 mb-2">
+        <span class="badge @(item.StockQuantity <= 2 ? "bg-warning text-dark" : "bg-success-subtle text-success")">
+            @(item.StockQuantity <= 2 ? $"Only {item.StockQuantity} left" : "In Stock")
+        </span>
+        @if (item.ListingMode == "SaleOnly")
+        {
+            <span class="badge bg-dark text-warning">FOR SALE</span>
+        }
+        else if (item.ListingMode == "RentOnly")
+        {
+            <span class="badge bg-info-subtle text-info-emphasis">FOR RENT / RESERVATION</span>
+        }
+        else
+        {
+            <span class="badge bg-dark text-warning">BUY OR RESERVE</span>
+        }
+    </div>
+
+    <!-- Category & Clamped 2-Line Title -->
+    <div class="text-uppercase text-muted fw-semibold" style="font-size: 0.7rem; letter-spacing: 0.04em;">
+        @item.Category
+    </div>
+
+    <h6 class="fw-bold text-dark mb-2" style="min-height: 2.5rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
+        <a asp-controller="Instruments" asp-action="Details" asp-route-id="@item.Id" class="text-decoration-none text-dark">
+            @item.Name
+        </a>
+    </h6>
+
+    <!-- Pinned Bottom Section: Verified Badge, Price/Sold Row, & Aligned CTAs -->
+    <div class="mt-auto pt-2 border-top">
+        <div class="mb-1">
+            <span class="badge bg-dark text-warning" style="font-size: 0.65rem;">TuneCart Verified</span>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-baseline mb-2">
+            <div class="fw-bold text-dark fs-6">
+                @if (item.ListingMode == "RentOnly")
+                {
+                    <span>₱@((item.DailyRentalRate is > 0 ? item.DailyRentalRate.Value : item.Price * 0.08m).ToString("N2"))</span>
+                    <small class="text-muted fw-normal" style="font-size: 0.72rem;">/ day</small>
+                }
+                else
+                {
+                    <span>₱@item.Price.ToString("N2")</span>
+                }
+            </div>
+            <small class="text-muted" style="font-size: 0.72rem;">
+                ★ @(rating?.ReviewCount > 0 ? rating.AverageRating.ToString("0.0") : "0.0") • @soldCount sold
+            </small>
+        </div>
+
+        <!-- Role-Aware, Fitts's-Law Aligned Action Buttons -->
+        @if (!User.Identity!.IsAuthenticated || User.IsInRole("Customer"))
+        {
+            if (item.ListingMode == "SaleOnly")
+            {
+                <div class="d-flex gap-2">
+                    <form asp-controller="Cart" asp-action="AddToCart" method="post" class="flex-fill" data-ajax-cart>
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="instrumentId" value="@item.Id" />
+                        <input type="hidden" name="quantity" value="1" />
+                        <button type="submit" class="btn btn-outline-dark btn-sm rounded-pill w-100 fw-semibold text-nowrap" style="height: 36px;">
+                            Add to Cart
+                        </button>
+                    </form>
+                    <a asp-controller="Instruments" asp-action="Details" asp-route-id="@item.Id" asp-route-mode="buy"
+                       class="btn btn-tc-gold btn-sm rounded-pill flex-fill d-flex align-items-center justify-content-center fw-bold text-nowrap" style="height: 36px;">
+                        Buy Now
+                    </a>
+                </div>
+            }
+            else if (item.ListingMode == "RentOnly")
+            {
+                <a asp-controller="Instruments" asp-action="Details" asp-route-id="@item.Id" asp-route-mode="reserve"
+                   class="btn btn-outline-dark btn-sm rounded-pill w-100 d-flex align-items-center justify-content-center fw-semibold text-nowrap" style="height: 36px;">
+                    Reserve Instrument
+                </a>
+            }
+            else
+            {
+                <!-- SaleAndRent: 50/50 Buy Row + Full-Width Reserve Row -->
+                <div class="d-flex flex-column gap-2">
+                    <div class="d-flex gap-2">
+                        <form asp-controller="Cart" asp-action="AddToCart" method="post" class="flex-fill" data-ajax-cart>
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="instrumentId" value="@item.Id" />
+                            <input type="hidden" name="quantity" value="1" />
+                            <button type="submit" class="btn btn-outline-dark btn-sm rounded-pill w-100 fw-semibold text-nowrap" style="height: 36px;">
+                                Add to Cart
+                            </button>
+                        </form>
+                        <a asp-controller="Instruments" asp-action="Details" asp-route-id="@item.Id" asp-route-mode="buy"
+                           class="btn btn-tc-gold btn-sm rounded-pill flex-fill d-flex align-items-center justify-content-center fw-bold text-nowrap" style="height: 36px;">
+                            Buy Now
+                        </a>
+                    </div>
+                    <a asp-controller="Instruments" asp-action="Details" asp-route-id="@item.Id" asp-route-mode="reserve"
+                       class="btn btn-outline-dark btn-sm rounded-pill w-100 d-flex align-items-center justify-content-center fw-semibold text-nowrap" style="height: 36px;">
+                        Reserve Instrument
+                    </a>
+                </div>
+            }
+        }
+            </div>
+        </div>
+        </article>
+    </div>
+}
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const countdown = document.getElementById('flashCountdown');
+            if (!countdown) return;
+
+            const hours = countdown.querySelector('[data-countdown-hours]');
+            const minutes = countdown.querySelector('[data-countdown-minutes]');
+            const seconds = countdown.querySelector('[data-countdown-seconds]');
+            const duration = (2 * 60 * 60) + (35 * 60);
+            let remaining = duration;
+
+            const render = () => {
+                const h = Math.floor(remaining / 3600);
+                const m = Math.floor((remaining % 3600) / 60);
+                const s = remaining % 60;
+                hours.textContent = String(h).padStart(2, '0');
+                minutes.textContent = String(m).padStart(2, '0');
+                seconds.textContent = String(s).padStart(2, '0');
+            };
+
+            render();
+            window.setInterval(() => {
+                remaining = remaining > 0 ? remaining - 1 : duration;
+                render();
+            }, 1000);
+        })();
+    </script>
+}

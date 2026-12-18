@@ -1,0 +1,183 @@
+@model TuneCartASP.Models.CheckoutViewModel
+@{
+    ViewData["Title"] = "Checkout";
+}
+
+<div class="container py-4 tc-checkout-page">
+    <header class="tc-checkout-heading">
+        <span class="tc-section-label">SECURE CHECKOUT</span>
+        <h1>Checkout</h1>
+        <p>Confirm your delivery details and place your TuneCart order.</p>
+    </header>
+
+    @if (TempData["Error"] is string error)
+    {
+        <div class="alert alert-danger" role="alert">@error</div>
+    }
+
+    <form asp-controller="Sales" asp-action="PlaceOrder" method="post" class="tc-checkout-form">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+        <section class="tc-checkout-card tc-ecom-card">
+            <div class="tc-checkout-card-heading">
+                <span>1</span>
+                <div>
+                    <h2>Delivery / Pickup Address</h2>
+                    <p>Use an address in Calapan City or Oriental Mindoro.</p>
+                </div>
+            </div>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="recipientName" class="form-label">Recipient name</label>
+                    <input id="recipientName" name="RecipientName" class="form-control" value="@Model.RecipientName" required minlength="2" maxlength="256" />
+                </div>
+                <div class="col-md-6">
+                    <label for="mobileNumber" class="form-label">Mobile number</label>
+                    <input id="mobileNumber" name="MobileNumber" class="form-control" value="@(string.IsNullOrWhiteSpace(Model.MobileNumber) ? "+63" : Model.MobileNumber)" required pattern="(\+63[0-9]{10}|09[0-9]{9})" maxlength="13" />
+                    <small>Use +63 or 09 followed by 9 digits.</small>
+                </div>
+                <div class="col-12">
+                    <label for="address" class="form-label">Address</label>
+                    <textarea id="address" name="Address" class="form-control" rows="3" required minlength="5" maxlength="512">@Model.Address</textarea>
+                </div>
+            </div>
+        </section>
+
+        <section class="tc-checkout-card tc-ecom-card">
+            <div class="tc-checkout-card-heading">
+                <span>2</span>
+                <div>
+                    <h2>Products Ordered</h2>
+                    <p>Review item quantities and order details.</p>
+                </div>
+            </div>
+            <div class="tc-checkout-products">
+                @foreach (var item in Model.Items)
+                {
+                    <div class="tc-checkout-product">
+                        <img src="@Url.Content(item.Instrument.ImageUrl)" alt="@item.Instrument.Name" onerror="window.tcHandleInstrumentImageError(this)" />
+                        <strong>@item.Instrument.Name</strong>
+                        <span>₱@item.Instrument.Price.ToString("N2")</span>
+                        <span>× @item.Quantity</span>
+                        <strong>₱@((item.Instrument.Price * item.Quantity).ToString("N2"))</strong>
+                    </div>
+                }
+            </div>
+            <div class="tc-checkout-care">
+                <label>
+                    <input type="checkbox" name="ProtectionEnabled" value="true" data-protection />
+                    <span><strong>Instrument Care &amp; Protection</strong><small>Coverage for accidental handling damage · +₱150</small></span>
+                </label>
+            </div>
+            <div class="tc-checkout-message">
+                <label for="messageForStore" class="form-label">Message for Store</label>
+                <input id="messageForStore" name="MessageForStore" class="form-control" maxlength="500" placeholder="Add delivery or pickup instructions" />
+            </div>
+        </section>
+
+        <section class="tc-checkout-card tc-ecom-card">
+            <div class="tc-checkout-card-heading">
+                <span>3</span>
+                <div>
+                    <h2>BIR E-Invoice &amp; Fulfillment</h2>
+                    <p>Choose pickup or local delivery and optional BIR details.</p>
+                </div>
+            </div>
+
+            <div class="tc-checkout-option-grid">
+                <label class="tc-checkout-option">
+                    <input type="radio" name="FulfillmentMethod" value="Store Pickup" checked data-fulfillment="pickup" />
+                    <span><strong>Store Pickup</strong><small>Free — Calapan City</small></span>
+                    <b>₱0</b>
+                </label>
+                <label class="tc-checkout-option">
+                    <input type="radio" name="FulfillmentMethod" value="Calapan & Oriental Mindoro Delivery" data-fulfillment="delivery" />
+                    <span><strong>Calapan &amp; Oriental Mindoro Delivery</strong><small>Local delivery</small></span>
+                    <b>₱58</b>
+                </label>
+            </div>
+
+            <label class="tc-checkout-bir-toggle">
+                <input type="checkbox" name="RequestBirInvoice" value="true" data-bir-toggle />
+                <span><strong>Request BIR E-Invoice</strong><small>Optional electronic invoice for BIR-compliant records.</small></span>
+            </label>
+            <div class="tc-checkout-bir-fields" data-bir-fields hidden>
+                <div>
+                    <label for="registeredName" class="form-label">Registered Name</label>
+                    <input id="registeredName" name="RegisteredName" class="form-control" maxlength="256" />
+                </div>
+                <div>
+                    <label for="tin" class="form-label">TIN</label>
+                    <input id="tin" name="Tin" class="form-control" maxlength="32" />
+                </div>
+            </div>
+        </section>
+
+        <section class="tc-checkout-card tc-ecom-card">
+            <div class="tc-checkout-card-heading">
+                <span>4</span>
+                <div>
+                    <h2>Payment Method &amp; Order Total</h2>
+                    <p>Choose a payment option and review the final amount.</p>
+                </div>
+            </div>
+
+            <div class="tc-payment-options">
+                <label><input type="radio" name="PaymentMethod" value="GCash" required /><span>GCash</span></label>
+                <label><input type="radio" name="PaymentMethod" value="Maya" /><span>Maya</span></label>
+                <label><input type="radio" name="PaymentMethod" value="BPI Bank Transfer" /><span>BPI Bank Transfer</span></label>
+                <label><input type="radio" name="PaymentMethod" value="Cash on Delivery / Store Pickup" checked /><span>Cash on Delivery / Store Pickup</span></label>
+            </div>
+
+            <div class="tc-checkout-totals">
+                <div><span>Merchandise Subtotal</span><strong>₱@Model.MerchandiseSubtotal.ToString("N2")</strong></div>
+                @if (!string.IsNullOrWhiteSpace(Model.VoucherCode))
+                {
+                    <div><span>Voucher (@Model.VoucherName)</span><strong>-₱@Model.VoucherDiscount.ToString("N2")</strong></div>
+                }
+                <div><span>Protection Subtotal</span><strong data-protection-subtotal>₱0.00</strong></div>
+                <div><span>Shipping Subtotal</span><strong data-shipping-subtotal>₱0.00</strong></div>
+                <div class="tc-checkout-total"><span>Total Payment</span><strong data-total>₱@Model.TotalPayment.ToString("N2")</strong></div>
+            </div>
+
+            <button type="submit" class="tc-checkout-place-order">Place Order</button>
+        </section>
+    </form>
+</div>
+
+@section Scripts {
+    <script>
+        const merchandiseSubtotal = @Model.MerchandiseSubtotal.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        const voucherDiscount = @Model.VoucherDiscount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        const freeShippingVoucher = @((Model.VoucherDiscountType == TuneCartASP.Models.VoucherDiscountTypes.FreeShipping).ToString().ToLowerInvariant());
+        const protectionToggle = document.querySelector('[data-protection]');
+        const birToggle = document.querySelector('[data-bir-toggle]');
+        const birFields = document.querySelector('[data-bir-fields]');
+        const fulfillmentOptions = [...document.querySelectorAll('[data-fulfillment]')];
+        const protectionTarget = document.querySelector('[data-protection-subtotal]');
+        const shippingTarget = document.querySelector('[data-shipping-subtotal]');
+        const totalTarget = document.querySelector('[data-total]');
+
+        function formatPeso(value) {
+            return `₱${value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        }
+
+        function updateCheckoutTotals() {
+            const protection = protectionToggle.checked ? 150 : 0;
+            const delivery = fulfillmentOptions.find(item => item.checked)?.dataset.fulfillment === 'delivery';
+            const shipping = delivery && !freeShippingVoucher ? 58 : 0;
+            protectionTarget.textContent = formatPeso(protection);
+            shippingTarget.textContent = formatPeso(shipping);
+            totalTarget.textContent = formatPeso(Math.max(0, merchandiseSubtotal + protection + shipping - voucherDiscount));
+        }
+
+        protectionToggle.addEventListener('change', updateCheckoutTotals);
+        fulfillmentOptions.forEach(option => option.addEventListener('change', updateCheckoutTotals));
+        birToggle.addEventListener('change', () => {
+            birFields.hidden = !birToggle.checked;
+            birFields.querySelectorAll('input').forEach(input => input.required = birToggle.checked);
+        });
+        updateCheckoutTotals();
+    </script>
+}

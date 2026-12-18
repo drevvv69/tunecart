@@ -1,0 +1,164 @@
+﻿@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@using TuneCartASP.Models
+@using TuneCartASP.Data
+@using TuneCartASP.Services
+@inject SignInManager<ApplicationUser> SignInManager
+@inject UserManager<ApplicationUser> UserManager
+@inject ApplicationDbContext DbContext
+@inject GuestCartCookieService GuestCartCookieService
+@{
+    var user = await UserManager.GetUserAsync(User);
+    var userRoles = user is null ? Array.Empty<string>() : await UserManager.GetRolesAsync(user);
+    var displayName = user?.FullName;
+    if (string.IsNullOrWhiteSpace(displayName))
+    {
+        displayName = User.Identity?.Name ?? "Account";
+    }
+    var displayRole = userRoles.FirstOrDefault() ?? user?.RoleType;
+    var isInternalRole = User.IsInRole("SystemAdmin") || User.IsInRole("Manager") || User.IsInRole("Staff");
+    var cartCount = 0;
+    var unreadNotificationCount = 0;
+    var recentNotifications = new List<UserNotification>();
+    if (SignInManager.IsSignedIn(User) && user is not null && !isInternalRole)
+    {
+        cartCount = await DbContext.CartItems
+            .Where(item => item.UserId == user.Id)
+            .SumAsync(item => item.Quantity);
+    }
+    else if (!SignInManager.IsSignedIn(User))
+    {
+        cartCount = GuestCartCookieService.Read(Context.Request).Items.Values.Sum(item => item.Quantity);
+    }
+    if (SignInManager.IsSignedIn(User) && user is not null)
+    {
+        unreadNotificationCount = await DbContext.UserNotifications
+            .CountAsync(item => item.UserId == user.Id && !item.IsRead);
+        recentNotifications = await DbContext.UserNotifications
+            .AsNoTracking()
+            .Where(item => item.UserId == user.Id)
+            .OrderByDescending(item => item.CreatedAt)
+            .Take(5)
+            .ToListAsync();
+    }
+}
+
+<div class="tc-header-actions">
+    @if (SignInManager.IsSignedIn(User))
+    {
+        <div class="dropdown tc-notification-dropdown">
+            <button class="tc-notification-bell dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Notifications, @unreadNotificationCount unread">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 21h4" /></svg>
+                @if (unreadNotificationCount > 0)
+                {
+                    <span class="tc-notification-count">@unreadNotificationCount</span>
+                }
+            </button>
+            <div class="dropdown-menu dropdown-menu-end tc-notification-menu">
+                <div class="tc-notification-menu-heading">
+                    <strong>Notifications</strong>
+                    <span>@unreadNotificationCount unread</span>
+                </div>
+                @if (recentNotifications.Count == 0)
+                {
+                    <p class="tc-notification-menu-empty">You're all caught up.</p>
+                }
+                else
+                {
+                    @foreach (var notification in recentNotifications)
+                    {
+                        var notificationUrl = Url.IsLocalUrl(notification.ActionUrl)
+                            ? notification.ActionUrl
+                            : Url.Action("Index", "Notifications");
+                        <a class="tc-notification-menu-item @(notification.IsRead ? string.Empty : "is-unread")" href="@notificationUrl">
+                            @if (!notification.IsRead)
+                            {
+                                <span class="tc-notification-menu-unread-dot" aria-hidden="true"></span>
+                            }
+                            <span class="tc-notification-menu-item-category">@notification.Category</span>
+                            <span class="tc-notification-menu-item-title">@notification.Title</span>
+                            <span class="tc-notification-menu-item-message">@notification.Message</span>
+                            <span class="tc-notification-menu-item-action">@notification.ActionLabel</span>
+                            <time datetime="@notification.CreatedAt.ToString("O")">@NotificationTimeFormatter.Format(notification.CreatedAt)</time>
+                        </a>
+                    }
+                }
+                <div class="tc-notification-menu-footer">
+                    @if (unreadNotificationCount > 0)
+                    {
+                        <form class="tc-notification-menu-mark-all" asp-controller="Notifications" asp-action="MarkAllRead" method="post">
+                            <button type="submit">Mark all as read</button>
+                        </form>
+                    }
+                    <a class="tc-notification-menu-all" asp-controller="Notifications" asp-action="Index">See all</a>
+                </div>
+            </div>
+        </div>
+        <div class="dropdown">
+            <button class="tc-header-action dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                <span><small>Hello, @displayName</small><strong>@displayName @if (!string.IsNullOrWhiteSpace(displayRole)) { <span class="tc-role-pill">@displayRole</span> }</strong></span>
+            </button>
+            <div class="dropdown-menu dropdown-menu-end tc-account-menu">
+                <div class="tc-account-menu-heading">
+                    <strong>@displayName</strong>
+                    @if (!string.IsNullOrWhiteSpace(displayRole))
+                    {
+                        <span class="tc-role-pill">@displayRole</span>
+                    }
+                </div>
+                @if (!isInternalRole)
+                {
+                    <a class="dropdown-item" asp-controller="Account" asp-action="MyBookings">My bookings &amp; orders</a>
+                    <a class="dropdown-item" asp-controller="Cart" asp-action="Index">Shopping cart</a>
+                }
+                @if (User.IsInRole("SystemAdmin"))
+                {
+                    <div class="dropdown-divider"></div>
+                    <a class="dropdown-item" asp-controller="Admin" asp-action="Dashboard">System admin workspace</a>
+                }
+                else if (User.IsInRole("Manager"))
+                {
+                    <div class="dropdown-divider"></div>
+                    <a class="dropdown-item" asp-controller="Manager" asp-action="Dashboard">Manager workspace</a>
+                }
+                else if (User.IsInRole("Staff"))
+                {
+                    <div class="dropdown-divider"></div>
+                    <a class="dropdown-item" asp-controller="Staff" asp-action="Dashboard">Staff workspace</a>
+                }
+                else
+                {
+                    <div class="dropdown-divider"></div>
+                    <a class="dropdown-item" asp-controller="Home" asp-action="Index">Customer storefront</a>
+                }
+                <div class="dropdown-divider"></div>
+                <form asp-area="Identity" asp-page="/Account/Logout" asp-route-returnUrl="/Instruments" method="post">
+                    <button type="submit" class="dropdown-item">Sign out</button>
+                </form>
+            </div>
+        </div>
+        @if (!isInternalRole)
+        {
+            <a class="tc-header-action tc-orders-link" asp-controller="Account" asp-action="MyBookings">
+                <span><small>Returns</small><strong>&amp; Bookings</strong></span>
+            </a>
+            <a class="tc-cart-link" asp-controller="Cart" asp-action="Index" aria-label="Cart, @cartCount items">
+                <span class="tc-cart-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h2l2.2 12.1a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 2-1.6L22 7H6" /><circle cx="10" cy="20" r="1.5" /><circle cx="18" cy="20" r="1.5" /></svg><b>@cartCount</b></span>
+                <strong>Cart</strong>
+            </a>
+        }
+    }
+    else
+    {
+        <a class="tc-header-action" asp-area="Identity" asp-page="/Account/Login">
+            <span><small>Hello, sign in</small><strong>Account &amp; Lists</strong></span>
+        </a>
+        <a class="tc-header-action tc-orders-link" asp-controller="Account" asp-action="MyBookings">
+            <span><small>Returns</small><strong>&amp; Bookings</strong></span>
+        </a>
+        <a class="tc-cart-link" asp-controller="Cart" asp-action="Index" aria-label="Cart, @cartCount items">
+            <span class="tc-cart-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h2l2.2 12.1a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 2-1.6L22 7H6" /><circle cx="10" cy="20" r="1.5" /><circle cx="18" cy="20" r="1.5" /></svg><b>@cartCount</b></span>
+            <strong>Cart</strong>
+        </a>
+    }
+</div>

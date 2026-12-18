@@ -1,0 +1,734 @@
+@model TuneCartASP.Models.CartViewModel
+@{
+    ViewData["Title"] = "Shopping Cart";
+    var storeGroups = Model.Items
+        .GroupBy(item => string.IsNullOrWhiteSpace(item.Instrument.Brand)
+            ? "TuneCart Official Store"
+            : item.Instrument.Brand)
+        .ToList();
+    var recommendations = Model.RecommendedInstruments.Count > 0
+        ? Model.RecommendedInstruments.Take(12).ToList()
+        : Model.Items.Select(item => item.Instrument).Take(12).ToList();
+}
+
+<div class="tc-cart-wrapper">
+    @if (TempData["Error"] is string error)
+    {
+        <div class="alert alert-danger" role="alert">@error</div>
+    }
+    @if (TempData["Success"] is string success)
+    {
+        <div class="alert alert-success" role="status">@success</div>
+    }
+
+    <header class="tc-cart-heading">
+        <span class="tc-section-label">YOUR TUNECART CART</span>
+        <h1>Shopping Cart</h1>
+    </header>
+
+    @if (Model.Items.Count == 0)
+    {
+        <section class="tc-cart-empty" aria-labelledby="cart-empty-heading">
+            <h2 id="cart-empty-heading" class="h4 fw-bold">Your cart is empty</h2>
+            <p class="text-muted">Browse the instrument catalog to find your next sound.</p>
+            <a class="btn btn-tc-yellow" asp-controller="Instruments" asp-action="Index">Explore instruments</a>
+        </section>
+    }
+    else
+    {
+        <form id="checkoutSelectedForm" asp-action="CheckoutSelected" method="post">
+            @Html.AntiForgeryToken()
+        </form>
+        <input type="hidden" name="voucherCode" id="cartVoucherCode" form="checkoutSelectedForm" value="@Model.AppliedVoucherCode" />
+
+        <div class="tc-cart-header-row" aria-label="Cart column headings">
+            <input type="checkbox" id="selectAllTop" data-cart-select-all aria-label="Select all cart items" />
+            <span>Product</span>
+            <span>Variations</span>
+            <span>Unit Price</span>
+            <span>Quantity</span>
+            <span>Total Price</span>
+            <span>Actions</span>
+        </div>
+
+        @foreach (var store in storeGroups)
+        {
+            var activeStoreItems = store.Where(item => item.Instrument.StockQuantity > 0).ToList();
+            <article class="tc-cart-store-card">
+                <header class="tc-cart-store-header">
+                    @if (activeStoreItems.Count > 0)
+                    {
+                        <input type="checkbox"
+                               class="tc-cart-store-checkbox"
+                               data-cart-store-checkbox
+                               checked="@activeStoreItems.All(item => item.IsSelected)"
+                               aria-label="Select all active items from @store.Key" />
+                    }
+                    else
+                    {
+                        <span class="tc-cart-store-empty" aria-hidden="true">—</span>
+                    }
+                    <span class="tc-cart-store-icon" aria-hidden="true">♬</span>
+                    <span class="tc-cart-store-badge">Official Store</span>
+                    <strong>TuneCart Official Store — @store.Key</strong>
+                </header>
+
+                <div class="tc-cart-add-on-banner">
+                    <div>
+                        <span class="tc-cart-add-on-tag">Add On</span>
+                        <span>Add-on deals: Bundle cables, cases &amp; picks at lower prices</span>
+                    </div>
+                    <button type="button" data-cart-add-ons>Add &gt;</button>
+                </div>
+                <div class="tc-cart-add-on-drawer" data-add-on-drawer hidden aria-live="polite"></div>
+
+                @foreach (var item in store)
+                {
+                    var active = item.Instrument.StockQuantity > 0;
+                    var discounted = item.Instrument.DiscountPercent > 0
+                        && item.Instrument.OriginalPrice > item.Instrument.Price;
+                    var originalPrice = discounted ? item.Instrument.OriginalPrice!.Value : item.Instrument.Price;
+                    var itemTotal = item.Instrument.Price * item.Quantity;
+
+                    <div class="tc-cart-item-row @(active ? "" : "is-inactive")"
+                         data-cart-item-row
+                         data-cart-price="@item.Instrument.Price"
+                         data-cart-original="@originalPrice"
+                         data-cart-quantity="@item.Quantity"
+                         data-cart-item-id="@item.Instrument.Id"
+                         data-cart-active="@active.ToString().ToLowerInvariant()">
+                        <div class="tc-cart-item-checkbox">
+                            @if (active)
+                            {
+                                <input type="checkbox"
+                                       name="selectedIds"
+                                       value="@item.Instrument.Id"
+                                       form="checkoutSelectedForm"
+                                       checked="@item.IsSelected"
+                                       data-cart-checkbox
+                                       data-cart-price="@item.Instrument.Price"
+                                       data-cart-original="@originalPrice"
+                                       data-cart-quantity="@item.Quantity"
+                                       aria-label="Select @item.Instrument.Name" />
+                            }
+                            else
+                            {
+                                <span class="tc-cart-sold-out">SOLD OUT</span>
+                            }
+                        </div>
+
+                        <div class="tc-cart-product-info">
+                            <a asp-controller="Instruments" asp-action="Details" asp-route-id="@item.Instrument.Id" class="tc-cart-thumb">
+                                <img src="@Url.Content(item.Instrument.ImageUrl)" alt="@item.Instrument.Name"
+                                     onerror="window.tcHandleInstrumentImageError(this)" />
+                            </a>
+                            <div>
+                                <a asp-controller="Instruments" asp-action="Details" asp-route-id="@item.Instrument.Id"
+                                   class="tc-cart-item-title">@item.Instrument.Name</a>
+                                <div class="tc-cart-promo-badges">
+                                    <span class="tc-cart-interest">0% INTEREST</span>
+                                    <span class="tc-cart-mega">MEGA DISCOUNT</span>
+                                </div>
+                                @if (active)
+                                {
+                                    <span class="tc-cart-stock">In Stock</span>
+                                    <small class="tc-cart-price-drop">7% cheaper since added to cart</small>
+                                }
+                                else
+                                {
+                                    <small class="tc-cart-sold-out-help">Variation selected is Sold Out. Please select another variation.</small>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="tc-cart-variation">
+                            <label for="variation-@item.Instrument.Id">Variations</label>
+                            <select id="variation-@item.Instrument.Id" class="form-select" aria-label="Choose variation" data-cart-variation data-instrument-id="@item.Instrument.Id">
+                                <option selected="@(item.SelectedVariation == "Standard / Solo")">Standard / Solo</option>
+                                <option selected="@(item.SelectedVariation == "Sunburst / Pro")">Sunburst / Pro</option>
+                            </select>
+                        </div>
+
+                        <div class="tc-cart-unit-price">
+                            @if (discounted)
+                            {
+                                <del>₱@originalPrice.ToString("N2")</del>
+                            }
+                            <strong>₱@item.Instrument.Price.ToString("N2")</strong>
+                            @if (discounted)
+                            {
+                                <span>-@item.Instrument.DiscountPercent%</span>
+                            }
+                        </div>
+
+                        <div class="tc-cart-quantity">
+                            <div class="tc-cart-stepper" aria-label="Quantity for @item.Instrument.Name">
+                                <form asp-action="UpdateQuantity" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="instrumentId" value="@item.Instrument.Id" />
+                                    <input type="hidden" name="delta" value="-1" />
+                                    <button type="submit" aria-label="Decrease quantity">−</button>
+                                </form>
+                                <span>@item.Quantity</span>
+                                <form asp-action="UpdateQuantity" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="instrumentId" value="@item.Instrument.Id" />
+                                    <input type="hidden" name="delta" value="1" />
+                                    <button type="submit" aria-label="Increase quantity">+</button>
+                                </form>
+                            </div>
+                            <small>@item.Instrument.StockQuantity items left</small>
+                        </div>
+
+                        <div class="tc-cart-total-price">
+                            <strong>₱@itemTotal.ToString("N2")</strong>
+                        </div>
+
+                        <div class="tc-cart-actions">
+                            <form id="remove-item-@item.Instrument.Id" asp-action="Remove" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="instrumentId" value="@item.Instrument.Id" />
+                            </form>
+                            <button type="button" class="tc-cart-delete"
+                                    data-cart-delete-item
+                                    data-remove-form="remove-item-@item.Instrument.Id"
+                                    data-item-title="@item.Instrument.Name">Delete</button>
+                            <button type="button" class="tc-cart-similar"
+                                    data-find-similar
+                                    data-instrument-id="@item.Instrument.Id"
+                                    data-category="@item.Instrument.Category"
+                                    aria-expanded="false">Find Similar ▾</button>
+                        </div>
+
+                        <div class="tc-cart-similar-drawer" data-similar-drawer hidden aria-live="polite"></div>
+                    </div>
+                }
+
+                <details class="tc-cart-voucher-bar">
+                    <summary>
+                        <span aria-hidden="true">◫</span>
+                        <span>Up to ₱500 off store &amp; gear voucher available</span>
+                        <b>More Vouchers</b>
+                    </summary>
+                    <div class="tc-cart-voucher-options">
+                        @foreach (var voucher in Model.AvailableVouchers)
+                        {
+                            <label><input type="radio" name="voucher-@store.Key" value="@voucher.Code" /> @voucher.Name</label>
+                        }
+                    </div>
+                </details>
+            </article>
+        }
+
+        <section class="tc-cart-sticky-bar" id="tcCartStickyBar" aria-label="Cart checkout summary">
+            <div class="tc-cart-footer-row tc-cart-voucher-row">
+                <span class="tc-cart-voucher-pill"><span aria-hidden="true">🎟</span> TuneCart Platform Voucher</span>
+                <span class="tc-cart-voucher-status" data-voucher-status>No voucher applied</span>
+                <button type="button" data-open-voucher>Select or enter code &gt;</button>
+            </div>
+            <div class="tc-cart-footer-row tc-cart-pickup-row">
+                <span class="tc-cart-buyer-protection"><b aria-hidden="true">♢</b> TuneCart Buyer Protection • Official Warranty</span>
+                <div class="tc-cart-rewards-controls">
+                    <label><input type="checkbox" checked aria-label="Use free Calapan City store pickup" /> Free Calapan City Store Pickup</label>
+                    <span class="tc-cart-shipping-badge">₱0.00 Shipping</span>
+                    <span class="tc-cart-rewards-points">TuneCart Points: +143 pts</span>
+                </div>
+            </div>
+            <div class="tc-cart-footer-main">
+                <div class="tc-cart-footer-controls">
+                    <label class="tc-cart-select-all">
+                        <input type="checkbox" id="selectAllBottom" data-cart-select-all />
+                        <span>Select All (@Model.Items.Count)</span>
+                    </label>
+                    <button type="button" class="tc-cart-footer-action" data-cart-delete-selected>Delete</button>
+                    <button type="button" class="tc-cart-footer-action" data-cart-remove-inactive>Remove inactive</button>
+                    <button type="button" class="tc-cart-footer-action" data-cart-move-saved>Move to Saved</button>
+                </div>
+                <div class="tc-cart-footer-checkout">
+                    <div class="tc-cart-total-block">
+                        <details class="tc-cart-price-breakdown">
+                            <summary>
+                                <span>Total (<b data-cart-count>0</b> item):</span>
+                                <strong data-cart-subtotal>₱0.00</strong>
+                                <span aria-hidden="true">^</span>
+                            </summary>
+                            <div>
+                                <span>Merchandise Subtotal <b data-cart-merchandise>₱0.00</b></span>
+                                <span>Product Discounts <b data-cart-product-savings>-₱0.00</b></span>
+                                <span>Voucher Discount <b data-cart-voucher-discount>-₱0.00</b></span>
+                                <span>Pickup Fee <b>FREE</b></span>
+                            </div>
+                        </details>
+                        <small data-cart-saved>Saved ₱0.00</small>
+                    </div>
+                    <button type="button" class="tc-cart-proceed" data-cart-checkout>Check Out</button>
+                </div>
+            </div>
+        </section>
+        <div id="tcCartDockSentinel" class="tc-cart-dock-sentinel" aria-hidden="true"></div>
+    }
+</div>
+
+<section class="tc-cart-recommendations" aria-labelledby="recommendations-heading">
+    <header>
+        <h2 id="recommendations-heading">YOU MAY ALSO LIKE</h2>
+        <a asp-controller="Instruments" asp-action="Index">See All &gt;</a>
+    </header>
+    <div class="tc-cart-recommendation-grid">
+        @foreach (var instrument in recommendations)
+        {
+            <a asp-controller="Instruments" asp-action="Details" asp-route-id="@instrument.Id" class="tc-cart-recommendation-card">
+                <div class="tc-cart-recommendation-media">
+                    <img src="@Url.Content(instrument.ImageUrl)" alt="@instrument.Name"
+                         onerror="window.tcHandleInstrumentImageError(this)" />
+                    @if (instrument.DiscountPercent > 0)
+                    {
+                        <span class="tc-cart-recommendation-discount">-@instrument.DiscountPercent%</span>
+                    }
+                    <div class="tc-cart-recommendation-badges">
+                        <span>0% INTEREST</span><span>MEGA DISCOUNT</span>
+                    </div>
+                </div>
+                <div class="tc-cart-recommendation-copy">
+                    <span class="tc-cart-recommendation-official">Official</span>
+                    <h3>@instrument.Name</h3>
+                    <div>
+                        <strong>₱@instrument.Price.ToString("N2")</strong>
+                        <small>44 sold</small>
+                    </div>
+                </div>
+            </a>
+        }
+    </div>
+</section>
+
+@if (Model.SavedInstruments.Count > 0)
+{
+    <section class="tc-cart-recommendations" aria-labelledby="saved-instruments-heading">
+        <header><h2 id="saved-instruments-heading">SAVED INSTRUMENTS</h2></header>
+        <div class="tc-cart-recommendation-grid">
+            @foreach (var instrument in Model.SavedInstruments)
+            {
+                <article class="tc-cart-recommendation-card">
+                    <a asp-controller="Instruments" asp-action="Details" asp-route-id="@instrument.Id">
+                        <img src="@Url.Content(instrument.ImageUrl)" alt="@instrument.Name" />
+                        <h3>@instrument.Name</h3>
+                    </a>
+                    <form asp-action="MoveSavedToCart" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="instrumentId" value="@instrument.Id" />
+                        <button class="btn btn-tc-yellow" type="submit">Move to cart</button>
+                    </form>
+                    <form asp-action="RemoveSavedInstrument" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="instrumentId" value="@instrument.Id" />
+                        <button class="btn btn-link" type="submit">Remove saved item</button>
+                    </form>
+                </article>
+            }
+        </div>
+    </section>
+}
+
+<div class="modal fade" id="cartAlertModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content tc-cart-modal">
+            <div class="modal-body">
+                <p id="cartAlertMessage"></p>
+                <button type="button" class="tc-cart-modal-gold" data-bs-dismiss="modal">OK</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="cartConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content tc-cart-modal">
+            <div class="modal-body">
+                <h2 id="cartConfirmTitle"></h2>
+                <p id="cartConfirmText"></p>
+                <div class="tc-cart-modal-actions">
+                    <button type="button" class="tc-cart-modal-gold" id="cartConfirmYes">Yes</button>
+                    <button type="button" class="tc-cart-modal-neutral" data-bs-dismiss="modal">No</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="cartVoucherModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content tc-cart-modal">
+            <div class="modal-body">
+                <h2>Select TuneCart Voucher</h2>
+                <div class="tc-cart-voucher-code">
+                    <input type="text" id="cartVoucherInput" class="form-control" placeholder="Enter promo code" />
+                    <button type="button" id="cartVoucherApply">APPLY</button>
+                </div>
+                <div class="tc-cart-voucher-cards">
+                    @foreach (var voucher in Model.AvailableVouchers)
+                    {
+                        <label data-voucher-code="@voucher.Code"
+                               data-voucher-type="@voucher.DiscountType"
+                               data-voucher-value="@voucher.DiscountValue"
+                               data-voucher-minimum="@voucher.MinimumSpend"
+                               data-voucher-maximum="@voucher.MaximumDiscount">
+                            <input type="radio" name="cartVoucher" value="@voucher.Code" checked="@(Model.AppliedVoucherCode == voucher.Code)" />
+                            <span><strong>@voucher.Name</strong><small>@voucher.Description</small></span>
+                        </label>
+                    }
+                </div>
+                <div class="tc-cart-modal-actions">
+                    <button type="button" class="tc-cart-modal-neutral" data-bs-dismiss="modal">CANCEL</button>
+                    <button type="button" class="tc-cart-modal-gold" id="cartVoucherOk">OK</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="cartToast" class="tc-cart-toast" role="status" aria-live="polite"></div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const cartCheckboxes = [...document.querySelectorAll('[data-cart-checkbox]')];
+            const selectAllTop = document.getElementById('selectAllTop');
+            const selectAllBottom = document.getElementById('selectAllBottom');
+            const storeCheckboxes = [...document.querySelectorAll('[data-cart-store-checkbox]')];
+            const countTarget = document.querySelector('[data-cart-count]');
+            const subtotalTarget = document.querySelector('[data-cart-subtotal]');
+            const savedTarget = document.querySelector('[data-cart-saved]');
+            const voucherStatus = document.querySelector('[data-voucher-status]');
+            const merchandiseTarget = document.querySelector('[data-cart-merchandise]');
+            const productSavingsTarget = document.querySelector('[data-cart-product-savings]');
+            const voucherDiscountTarget = document.querySelector('[data-cart-voucher-discount]');
+            const voucherCodeInput = document.getElementById('cartVoucherCode');
+            const checkoutForm = document.getElementById('checkoutSelectedForm');
+            if (cartCheckboxes.length === 0) return;
+            const stickyBar = document.getElementById('tcCartStickyBar');
+            const dockSentinel = document.getElementById('tcCartDockSentinel');
+            const antiforgeryToken = checkoutForm?.querySelector('[name="__RequestVerificationToken"]')?.value;
+            const alertModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('cartAlertModal'));
+            const confirmModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('cartConfirmModal'));
+            const voucherModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('cartVoucherModal'));
+            let confirmAction = null;
+            let voucherCode = voucherCodeInput?.value || '';
+
+            const showAlert = message => {
+                document.getElementById('cartAlertMessage').textContent = message;
+                alertModal.show();
+            };
+
+            const showConfirm = (title, text, action) => {
+                document.getElementById('cartConfirmTitle').textContent = title;
+                document.getElementById('cartConfirmText').textContent = text;
+                confirmAction = action;
+                confirmModal.show();
+            };
+
+            const showToast = message => {
+                const toast = document.getElementById('cartToast');
+                toast.textContent = message;
+                toast.classList.add('is-visible');
+                window.clearTimeout(showToast.timeoutId);
+                showToast.timeoutId = window.setTimeout(() => toast.classList.remove('is-visible'), 2400);
+            };
+
+            const updateDockState = isIntersecting => {
+                stickyBar.classList.toggle('is-docked', isIntersecting);
+                stickyBar.classList.toggle('is-floating', !isIntersecting);
+            };
+
+            if ('IntersectionObserver' in window && dockSentinel) {
+                const dockObserver = new IntersectionObserver(entries => {
+                    updateDockState(entries[0].isIntersecting);
+                }, {
+                    root: null,
+                    threshold: 0
+                });
+                dockObserver.observe(dockSentinel);
+            } else {
+                updateDockState(false);
+            }
+
+            const selectedCheckboxes = () => cartCheckboxes.filter(checkbox => checkbox.checked);
+
+            const voucherDiscount = subtotal => {
+                const voucher = [...document.querySelectorAll('[data-voucher-code]')]
+                    .find(item => item.dataset.voucherCode === voucherCode);
+                if (!voucher || subtotal < Number(voucher.dataset.voucherMinimum || 0)) return 0;
+                const value = Number(voucher.dataset.voucherValue || 0);
+                const maximum = Number(voucher.dataset.voucherMaximum || Number.MAX_SAFE_INTEGER);
+                if (voucher.dataset.voucherType === 'Fixed') return Math.min(value, subtotal);
+                if (voucher.dataset.voucherType === 'Percent') return Math.min(subtotal * value / 100, maximum);
+                return 0;
+            };
+
+            const updateCartSummary = () => {
+                const selected = selectedCheckboxes();
+                let baseSubtotal = 0;
+                let savings = 0;
+                selected.forEach(checkbox => {
+                    const quantity = Number(checkbox.dataset.cartQuantity || 0);
+                    const price = Number(checkbox.dataset.cartPrice || 0);
+                    const original = Number(checkbox.dataset.cartOriginal || price);
+                    baseSubtotal += price * quantity;
+                    savings += Math.max(0, original - price) * quantity;
+                });
+
+                const discount = voucherDiscount(baseSubtotal);
+                const total = Math.max(0, baseSubtotal - discount);
+                countTarget.textContent = selected.length;
+                subtotalTarget.textContent = `₱${total.toLocaleString('en-PH', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2
+                })}`;
+                savedTarget.textContent = `Saved ₱${(savings + discount).toLocaleString('en-PH', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2
+                })}`;
+                merchandiseTarget.textContent = `₱${baseSubtotal.toLocaleString('en-PH', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2
+                })}`;
+                productSavingsTarget.textContent = `-₱${savings.toLocaleString('en-PH', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2
+                })}`;
+                voucherDiscountTarget.textContent = `-₱${discount.toLocaleString('en-PH', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2
+                })}`;
+                voucherStatus.textContent = discount > 0
+                    ? `-₱${discount.toLocaleString('en-PH', {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2
+                    })} OFF`
+                    : 'No voucher applied';
+                voucherStatus.classList.toggle('is-applied', discount > 0);
+
+                const allSelected = cartCheckboxes.length > 0
+                    && cartCheckboxes.every(item => item.checked);
+                selectAllTop.checked = allSelected;
+                selectAllBottom.checked = allSelected;
+
+                storeCheckboxes.forEach(storeCheckbox => {
+                    const storeCard = storeCheckbox.closest('.tc-cart-store-card');
+                    const storeItems = [...storeCard.querySelectorAll('[data-cart-checkbox]')];
+                    storeCheckbox.checked = storeItems.length > 0
+                        && storeItems.every(item => item.checked);
+                });
+            };
+
+            const postCartAction = async (url, ids = []) => {
+                const body = new URLSearchParams();
+                body.append('__RequestVerificationToken', antiforgeryToken ?? '');
+                ids.forEach(id => body.append('selectedIds', String(id)));
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body
+                });
+                if (!response.ok) throw new Error('Cart action failed.');
+                window.location.reload();
+            };
+
+            const saveSelection = async () => {
+                const body = new URLSearchParams();
+                body.append('__RequestVerificationToken', antiforgeryToken ?? '');
+                selectedCheckboxes().forEach(checkbox => body.append('selectedIds', checkbox.value));
+                const response = await fetch('/Cart/UpdateSelection', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body
+                });
+                if (!response.ok) showAlert('Could not save your cart selection.');
+            };
+
+            cartCheckboxes.forEach(checkbox => checkbox.addEventListener('change', () => {
+                updateCartSummary();
+                saveSelection().catch(() => showAlert('Could not save your cart selection.'));
+            }));
+            [selectAllTop, selectAllBottom].forEach(selectAll => {
+                selectAll?.addEventListener('change', () => {
+                    cartCheckboxes.forEach(checkbox => checkbox.checked = selectAll.checked);
+                    selectAllTop.checked = selectAll.checked;
+                    selectAllBottom.checked = selectAll.checked;
+                    updateCartSummary();
+                    saveSelection().catch(() => showAlert('Could not save your cart selection.'));
+                });
+            });
+
+            storeCheckboxes.forEach(storeCheckbox => {
+                storeCheckbox.addEventListener('change', () => {
+                    const storeCard = storeCheckbox.closest('.tc-cart-store-card');
+                    storeCard.querySelectorAll('[data-cart-checkbox]').forEach(checkbox => {
+                        checkbox.checked = storeCheckbox.checked;
+                    });
+                    updateCartSummary();
+                    saveSelection().catch(() => showAlert('Could not save your cart selection.'));
+                });
+            });
+
+            document.querySelectorAll('[data-cart-variation]').forEach(select => {
+                select.addEventListener('change', async () => {
+                    const body = new URLSearchParams();
+                    body.append('__RequestVerificationToken', antiforgeryToken ?? '');
+                    body.append('instrumentId', select.dataset.instrumentId);
+                    body.append('variation', select.value);
+                    const response = await fetch('/Cart/UpdateVariation', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                        body
+                    });
+                    if (!response.ok) showAlert('Could not save the selected variation.');
+                });
+            });
+
+            document.getElementById('cartConfirmYes').addEventListener('click', () => {
+                const action = confirmAction;
+                confirmAction = null;
+                confirmModal.hide();
+                if (action) action();
+            });
+
+            document.querySelectorAll('[data-cart-delete-item]').forEach(button => {
+                button.addEventListener('click', () => {
+                    showConfirm(
+                        'Do you want to remove this item?',
+                        button.dataset.itemTitle,
+                        () => document.getElementById(button.dataset.removeForm)?.submit()
+                    );
+                });
+            });
+
+            document.querySelector('[data-cart-delete-selected]')?.addEventListener('click', () => {
+                const ids = selectedCheckboxes().map(item => Number(item.value));
+                if (ids.length === 0) {
+                    showToast('Please select product(s)');
+                    return;
+                }
+                showConfirm(
+                    `Do you want to remove the ${ids.length} products?`,
+                    'The selected products will be removed from your cart.',
+                    () => postCartAction('/Cart/RemoveSelected', ids).catch(() => showAlert('Could not remove selected products.'))
+                );
+            });
+
+            document.querySelector('[data-cart-remove-inactive]')?.addEventListener('click', () => {
+                const inactiveCount = document.querySelectorAll('.tc-cart-item-row.is-inactive').length;
+                if (inactiveCount === 0) {
+                    showToast('No inactive products');
+                    return;
+                }
+                showConfirm(
+                    'Do you want to remove all inactive products?',
+                    `${inactiveCount} inactive product${inactiveCount === 1 ? '' : 's'} will be removed.`,
+                    () => postCartAction('/Cart/RemoveInactive').catch(() => showAlert('Could not remove inactive products.'))
+                );
+            });
+
+            document.querySelector('[data-cart-move-saved]')?.addEventListener('click', () => {
+                const ids = selectedCheckboxes().map(item => Number(item.value));
+                if (ids.length === 0) {
+                    showToast('Please select product(s)');
+                    return;
+                }
+                postCartAction('/Cart/MoveSelectedToSaved', ids)
+                    .catch(() => showAlert('Could not move selected products.'));
+            });
+
+            document.querySelector('[data-cart-checkout]')?.addEventListener('click', () => {
+                if (selectedCheckboxes().length === 0) {
+                    showAlert('You have not selected any items for checkout!');
+                    return;
+                }
+                checkoutForm.submit();
+            });
+
+            document.querySelectorAll('[data-find-similar]').forEach(button => {
+                button.addEventListener('click', async () => {
+                    const row = button.closest('.tc-cart-item-row');
+                    const drawer = row.querySelector('[data-similar-drawer]');
+                    const opening = drawer.hidden;
+                    drawer.hidden = !opening;
+                    button.setAttribute('aria-expanded', opening.toString());
+                    if (!opening || drawer.dataset.loaded === 'true') return;
+                    drawer.textContent = 'Loading similar instruments...';
+                    try {
+                        const query = new URLSearchParams({
+                            instrumentId: button.dataset.instrumentId,
+                            take: '5'
+                        });
+
+                        document.querySelectorAll('[data-cart-add-ons]').forEach(button => {
+                            button.addEventListener('click', async () => {
+                                const card = button.closest('.tc-cart-store-card');
+                                const drawer = card.querySelector('[data-add-on-drawer]');
+                                drawer.hidden = !drawer.hidden;
+                                if (!drawer.hidden && drawer.dataset.loaded !== 'true') {
+                                    drawer.textContent = 'Loading add-on deals...';
+                                    try {
+                                        const response = await fetch('/Cart/GetAddOns?take=5');
+                                        if (!response.ok) throw new Error('Add-on request failed.');
+                                        const items = await response.json();
+                                        drawer.replaceChildren();
+                                        items.forEach(item => {
+                                            const link = document.createElement('a');
+                                            link.href = `/Instruments/Details/${item.id}`;
+                                            link.className = 'tc-cart-similar-card';
+                                            link.innerHTML = `<img src="${item.imageUrl}" alt="${item.name}" /><strong>${item.name}</strong><span>₱${Number(item.price).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</span>`;
+                                            drawer.append(link);
+                                        });
+                                        drawer.dataset.loaded = 'true';
+                                    } catch (error) {
+                                        drawer.textContent = 'Could not load add-on deals.';
+                                    }
+                                }
+                            });
+                        });
+                        const response = await fetch(`/Cart/GetRelated?${query}`);
+                        if (!response.ok) throw new Error('Related products request failed.');
+                        const items = await response.json();
+                        drawer.replaceChildren();
+                        items.forEach(item => {
+                            const link = document.createElement('a');
+                            link.href = `/Instruments/Details/${item.id}`;
+                            link.className = 'tc-cart-similar-card';
+                            link.innerHTML = `<img src="${item.imageUrl}" alt="${item.name}" /><strong>${item.name}</strong><span>₱${Number(item.price).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</span>`;
+                            drawer.append(link);
+                        });
+                        drawer.dataset.loaded = 'true';
+                    } catch (error) {
+                        drawer.textContent = 'Could not load similar instruments.';
+                    }
+                });
+            });
+
+            document.querySelector('[data-open-voucher]')?.addEventListener('click', () => voucherModal.show());
+            document.getElementById('cartVoucherApply').addEventListener('click', () => {
+                const code = document.getElementById('cartVoucherInput').value.trim().toUpperCase();
+                if (code) {
+                    voucherCode = code;
+                    voucherCodeInput.value = code;
+                    updateCartSummary();
+                }
+            });
+
+            document.getElementById('cartVoucherOk').addEventListener('click', () => {
+                const selectedVoucher = document.querySelector('[name="cartVoucher"]:checked');
+                const typedCode = document.getElementById('cartVoucherInput').value.trim().toUpperCase();
+                voucherCode = selectedVoucher?.value || typedCode;
+                voucherCodeInput.value = voucherCode;
+                updateCartSummary();
+                voucherModal.hide();
+            });
+
+            updateCartSummary();
+        })();
+    </script>
+}

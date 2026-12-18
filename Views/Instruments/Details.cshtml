@@ -1,0 +1,481 @@
+@model TuneCartASP.Models.InstrumentDetailsViewModel
+
+@{
+    var instrument = Model.Instrument;
+    ViewData["Title"] = instrument.Name;
+    var mode = ViewData["Mode"] as string ?? "buy";
+    var angleImages = ViewBag.AngleImages as IReadOnlyList<string> ?? [];
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
+    var canShop = !isAuthenticated || User.IsInRole("Customer");
+    var signInReturnUrl = Url.Action("Details", "Instruments", new { id = instrument.Id, mode });
+    var today = DateTime.Today.ToString("yyyy-MM-dd");
+    var canBuy = instrument.ListingMode != TuneCartASP.Models.InstrumentListingModes.RentOnly;
+    var canReserve = instrument.ListingMode != TuneCartASP.Models.InstrumentListingModes.SaleOnly;
+    var isRentalOnly = instrument.ListingMode == TuneCartASP.Models.InstrumentListingModes.RentOnly;
+    var discounted = canBuy
+        && instrument.DiscountPercent > 0
+        && instrument.OriginalPrice.HasValue
+        && instrument.OriginalPrice.Value > instrument.Price;
+    var stockLabel = instrument.StockQuantity <= 0
+        ? "Out of stock"
+        : instrument.StockQuantity <= 2 ? $"Only {instrument.StockQuantity} left" : $"{instrument.StockQuantity} in stock";
+
+    string MaskCustomerName(string fullName)
+    {
+        var firstName = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Customer";
+        return firstName.Length > 1
+            ? $"{firstName[0]}{new string('*', Math.Min(4, firstName.Length - 1))}"
+            : $"{firstName}***";
+    }
+}
+
+<div class="container py-4 tc-product-page">
+    @if (TempData["Error"] is string error)
+    {
+        <div class="alert alert-danger" role="alert">@error</div>
+    }
+    @if (TempData["Success"] is string success)
+    {
+        <div class="alert alert-success" role="status">@success</div>
+    }
+
+    <nav class="tc-product-breadcrumb" aria-label="Breadcrumb">
+        <a asp-controller="Home" asp-action="Index">TuneCart</a><span aria-hidden="true">›</span>
+        <a asp-action="Index">Instruments</a><span aria-hidden="true">›</span>
+        <a asp-action="Index" asp-route-category="@instrument.Category">@instrument.Category</a><span aria-hidden="true">›</span>
+        <span aria-current="page">@instrument.Name</span>
+    </nav>
+
+    <article class="tc-ecom-product-card">
+        <div class="tc-ecom-gallery">
+            <div class="tc-ecom-main-image">
+                @if (discounted)
+                {
+                    <span class="tc-ecom-discount-badge">-@instrument.DiscountPercent% OFF</span>
+                }
+                <img id="productImage" src="@instrument.ImageUrl" alt="@instrument.Name" onerror="window.tcHandleInstrumentImageError(this)" />
+            </div>
+            <div class="tc-ecom-image-tools">
+                <span>Share this instrument</span>
+                <button type="button" class="tc-ecom-icon-button" id="shareProduct" aria-label="Share this instrument" title="Share">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><path d="m8.7 10.7 6.6-4.4m-6.6 7 6.6 4.4"></path></svg>
+                </button>
+                @if (User.IsInRole("Customer"))
+                {
+                    <form asp-controller="Instruments" asp-action="ToggleSaved" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="instrumentId" value="@instrument.Id" />
+                        <button type="submit" class="tc-ecom-icon-button" aria-label="@(Model.IsSaved ? "Remove from wishlist" : "Add to wishlist")" aria-pressed="@Model.IsSaved.ToString().ToLowerInvariant()" title="Wishlist">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.4 5.4 0 0 0-7.6 0L12 5.8l-1.2-1.2a5.4 5.4 0 0 0-7.6 7.6l1.2 1.2L12 21l7.6-7.6 1.2-1.2a5.4 5.4 0 0 0 0-7.6Z"></path></svg>
+                        </button>
+                    </form>
+                }
+            </div>
+            <div class="tc-product-thumbnails" aria-label="Product images">
+                <button type="button" class="tc-product-thumbnail is-active" data-image="@instrument.ImageUrl" aria-pressed="true" aria-label="View main product image">
+                    <img src="@instrument.ImageUrl" alt="" onerror="window.tcHandleInstrumentImageError(this)" /><span>Main</span>
+                </button>
+                @for (var index = 0; index < angleImages.Count; index++)
+                {
+                    var label = index == angleImages.Count - 1 && angleImages.Count > 1 ? "Back" : $"Angle {index + 1}";
+                    <button type="button" class="tc-product-thumbnail" data-image="@angleImages[index]" aria-pressed="false" aria-label="View @label image">
+                        <img src="@angleImages[index]" alt="" onerror="window.tcHandleInstrumentImageError(this)" /><span>@label</span>
+                    </button>
+                }
+            </div>
+        </div>
+
+        <div class="tc-ecom-product-information">
+            <span class="tc-official-badge"><span aria-hidden="true">✓</span> TuneCart Official</span>
+            <span class="tc-listing-mode-badge @(isRentalOnly ? "tc-listing-mode-rent" : "tc-listing-mode-sale")">
+                @(isRentalOnly ? "FOR RENT / RESERVATION" : canReserve ? "BUY OR RESERVE" : "FOR SALE")
+            </span>
+            <p class="tc-product-brand">@instrument.Brand</p>
+            <h1 class="tc-product-detail-title">@instrument.Name</h1>
+
+            <div class="tc-social-proof" aria-label="Product rating and sales">
+                @if (Model.ReviewCount > 0)
+                {
+                    <span class="tc-social-rating"><strong>@Model.AverageRating.ToString("0.0")</strong> <span aria-hidden="true">★★★★★</span></span>
+                    <span>@Model.ReviewCount Ratings</span>
+                }
+                else
+                {
+                    <span class="tc-social-rating">No ratings yet</span>
+                }
+                <span>@Model.SoldCount Sold</span>
+            </div>
+
+            <div class="tc-ecom-price-box">
+                @if (isRentalOnly)
+                {
+                    <strong class="tc-ecom-price">₱@instrument.DailyRentalRate?.ToString("N2") <small>/ day</small></strong>
+                    <span class="tc-ecom-discount-text">Rental rate</span>
+                }
+                else
+                {
+                    <strong class="tc-ecom-price">₱@instrument.Price.ToString("N2")</strong>
+                    @if (discounted)
+                    {
+                        <span class="tc-ecom-original-price">₱@instrument.OriginalPrice!.Value.ToString("N2")</span>
+                        <span class="tc-ecom-discount-text">-@instrument.DiscountPercent% OFF</span>
+                    }
+                    @if (canReserve && instrument.DailyRentalRate is > 0)
+                    {
+                        <span class="tc-ecom-rental-rate">Reserve from ₱@instrument.DailyRentalRate.Value.ToString("N2") / day</span>
+                    }
+                }
+            </div>
+
+            <div class="tc-ecom-service-info">
+                <div><strong>Pickup / Delivery</strong><span>Calapan City, Oriental Mindoro</span></div>
+                <div><strong>Guarantee</strong><span>7-Day Store Replacement &amp; RA 10173 Protected</span></div>
+            </div>
+
+            <div class="tc-ecom-stock-row">
+                <strong>Availability</strong>
+                <span class="tc-stock-pill @(instrument.StockQuantity > 0 ? "" : "is-empty")">@stockLabel</span>
+            </div>
+
+            @if (canShop)
+            {
+                @if (canBuy && canReserve)
+                {
+                    <nav class="tc-ecom-mode-switch" aria-label="Choose purchase or reservation">
+                        <a class="@(mode == "buy" ? "is-active" : "")" asp-action="Details" asp-route-id="@instrument.Id" asp-route-mode="buy">Buy</a>
+                        <a class="@(mode == "reserve" ? "is-active" : "")" asp-action="Details" asp-route-id="@instrument.Id" asp-route-mode="reserve">Reserve</a>
+                    </nav>
+                }
+
+                @if (!isAuthenticated)
+                {
+                    <div class="tc-auth-required" role="note">
+                        <p>Sign in as a customer to purchase or reserve this instrument.</p>
+                        <a class="tc-auth-required-button" asp-area="Identity" asp-page="/Account/Login" asp-route-returnUrl="@signInReturnUrl" asp-route-reason="sign-in-required">Sign in to continue</a>
+                    </div>
+                }
+                else if (instrument.StockQuantity <= 0)
+                {
+                    <p class="tc-ecom-unavailable" role="status">This instrument is currently unavailable for purchase or reservation.</p>
+                }
+                else if (mode == "buy" && canBuy)
+                {
+                    <label class="tc-ecom-quantity-label" for="productQuantity">Quantity</label>
+                    <div class="d-flex gap-3 align-items-stretch tc-ecom-purchase-grid">
+                        <div class="tc-ecom-quantity-control">
+                            <button type="button" id="decreaseQuantity" aria-label="Decrease quantity">−</button>
+                            <input id="productQuantity" type="number" value="1" min="1" max="@instrument.StockQuantity" inputmode="numeric" aria-label="Quantity" />
+                            <button type="button" id="increaseQuantity" aria-label="Increase quantity">+</button>
+                        </div>
+                        <div class="tc-ecom-purchase-actions">
+                            <form asp-controller="Cart" asp-action="AddToCart" method="post" data-ajax-cart>
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="instrumentId" value="@instrument.Id" />
+                                <input type="hidden" name="quantity" value="1" data-quantity-target />
+                                <button type="submit" class="tc-ecom-add-cart text-nowrap">Add to Cart</button>
+                            </form>
+                            <form asp-controller="Cart" asp-action="BuyNow" method="post" class="tc-ecom-buy-form">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="instrumentId" value="@instrument.Id" />
+                                <input type="hidden" name="quantity" value="1" data-quantity-target />
+                                <button type="submit" class="tc-ecom-buy-now text-nowrap">Buy Now</button>
+                            </form>
+                        </div>
+                    </div>
+                }
+                else if (canReserve)
+                {
+                    <form asp-controller="Reservations" asp-action="Create" method="post" class="tc-ecom-reservation-form">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="instrumentId" value="@instrument.Id" />
+                        <p class="tc-ecom-rental-rate">₱@instrument.DailyRentalRate?.ToString("N2") per day &bull; billed by inclusive rental dates</p>
+                        <div class="row g-2">
+                            <div class="col-sm-6">
+                                <label for="pickupDate" class="form-label">Pickup Date</label>
+                                <input id="pickupDate" type="date" name="pickupDate" class="form-control" min="@today" value="@today" required />
+                            </div>
+                            <div class="col-sm-6">
+                                <label for="returnDate" class="form-label">Return Date</label>
+                                <input id="returnDate" type="date" name="returnDate" class="form-control" min="@today" value="@today" required />
+                            </div>
+                            <div class="col-12">
+                                <label for="reservationNotes" class="form-label">Notes <span class="text-muted fw-normal">(optional)</span></label>
+                                <textarea id="reservationNotes" name="notes" class="form-control" rows="2" maxlength="500" placeholder="Anything we should know?"></textarea>
+                            </div>
+                            <div class="col-12">
+                                <button type="submit" class="tc-ecom-buy-now w-100 text-nowrap">Reserve Instrument</button>
+                            </div>
+                        </div>
+                    </form>
+                }
+            }
+            else if (User.IsInRole("Manager"))
+            {
+                <a asp-controller="Manager" asp-action="EditInstrument" asp-route-id="@instrument.Id" class="btn btn-tc-yellow px-4 py-2">Edit Instrument</a>
+            }
+            else if (User.IsInRole("Staff"))
+            {
+                <a asp-controller="Staff" asp-action="Dashboard" asp-fragment="pos-section" class="btn btn-tc-yellow px-4 py-2">Process in POS</a>
+            }
+        </div>
+    </article>
+
+    <section class="tc-ecom-card tc-ecom-specifications" aria-labelledby="specifications-heading">
+        <h2 id="specifications-heading">Product Specifications</h2>
+        <div class="tc-specification-layout">
+            <table class="tc-specification-table">
+                <tbody>
+                    <tr><th scope="row">Category</th><td>@instrument.Category</td></tr>
+                    <tr><th scope="row">Brand</th><td>@instrument.Brand</td></tr>
+                    <tr><th scope="row">Stock</th><td>@stockLabel</td></tr>
+                    <tr><th scope="row">Warranty</th><td>@(string.IsNullOrWhiteSpace(instrument.WarrantyInfo) ? "1 Year Local Store Warranty" : instrument.WarrantyInfo)</td></tr>
+                    <tr><th scope="row">Condition</th><td>Brand New</td></tr>
+                    <tr><th scope="row">Location</th><td>Calapan City, Oriental Mindoro</td></tr>
+                    @foreach (var specification in Model.Specifications)
+                    {
+                        <tr><th scope="row">@specification.Key</th><td>@specification.Value</td></tr>
+                    }
+                </tbody>
+            </table>
+            <div class="tc-ecom-description">
+                <h3>Description</h3>
+                <p>@(string.IsNullOrWhiteSpace(instrument.Description) ? "Contact TuneCart for more details about this instrument." : instrument.Description)</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="tc-ecom-card tc-ecom-reviews" id="customer-reviews" aria-labelledby="reviews-heading">
+        <div class="tc-ecom-review-header">
+            <div>
+                <span class="tc-section-label">CUSTOMER FEEDBACK</span>
+                <h2 id="reviews-heading">Ratings &amp; Reviews</h2>
+            </div>
+            <div class="tc-ecom-rating-summary">
+                <strong>@(Model.ReviewCount == 0 ? "—" : Model.AverageRating.ToString("0.0"))<small> / 5</small></strong>
+                @if (Model.ReviewCount > 0)
+                {
+                    <span class="tc-ecom-stars" aria-label="@Model.AverageRating.ToString("0.0") out of 5 stars">★★★★★</span>
+                }
+                else
+                {
+                    <span class="tc-ecom-stars">No ratings yet</span>
+                }
+                <span>@Model.ReviewCount rating@(Model.ReviewCount == 1 ? "" : "s")</span>
+            </div>
+        </div>
+
+        <div class="tc-review-filters" role="group" aria-label="Filter reviews by rating">
+            <button type="button" class="is-active" data-rating-filter="all">All (@Model.ReviewCount)</button>
+            @for (var rating = 5; rating >= 1; rating--)
+            {
+                var matchingCount = Model.Reviews.Count(review => review.Rating == rating);
+                <button type="button" data-rating-filter="@rating">@rating Star (@matchingCount)</button>
+            }
+            <button type="button" data-rating-filter="comments">With Comments (@Model.Reviews.Count(review => !string.IsNullOrWhiteSpace(review.Comment)))</button>
+        </div>
+
+        @if (Model.Reviews.Count == 0)
+        {
+            <p class="tc-ecom-no-reviews">No customer reviews yet. Be the first to share your experience.</p>
+        }
+        else
+        {
+            <div class="tc-ecom-review-list" id="reviewList">
+                @foreach (var review in Model.Reviews)
+                {
+                    var maskedName = MaskCustomerName(review.CustomerName);
+                    var filledStars = new string('★', review.Rating);
+                    var emptyStars = new string('☆', 5 - review.Rating);
+                    <article class="tc-ecom-review-item" data-review-rating="@review.Rating" data-review-comment="@(!string.IsNullOrWhiteSpace(review.Comment) ? "true" : "false")">
+                        <div class="tc-ecom-review-avatar" aria-hidden="true">@maskedName[0]</div>
+                        <div>
+                            <div class="tc-ecom-review-byline">
+                                <strong>@maskedName</strong>
+                                <span>@(review.IsVerifiedPurchase ? "Verified purchase" : "TuneCart customer")</span>
+                            </div>
+                            <div class="tc-ecom-review-stars" aria-label="@review.Rating out of 5 stars">@filledStars@emptyStars</div>
+                            <div class="tc-review-metadata">
+                                @if (!string.IsNullOrWhiteSpace(review.ProductQuality))
+                                {
+                                    <span>Product Quality: @review.ProductQuality</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(review.ValueForMoney))
+                                {
+                                    <span>Value For Money: @review.ValueForMoney</span>
+                                }
+                            </div>
+                            <p>@review.Comment</p>
+                            <time datetime="@review.CreatedAt.ToString("yyyy-MM-dd")">@review.CreatedAt.ToString("dd MMM yyyy")</time>
+                        </div>
+                    </article>
+                }
+            </div>
+            <p class="tc-ecom-no-filter-results" id="noFilteredReviews" hidden>No reviews match this rating.</p>
+        }
+
+        @if (User.IsInRole("Customer"))
+        {
+            <form asp-action="SubmitReview" method="post" class="tc-ecom-write-review">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="InstrumentId" value="@instrument.Id" />
+                <h3>Write a Review</h3>
+                <div class="row g-3">
+                    <div class="col-sm-4">
+                        <label for="reviewRating" class="form-label">Your rating</label>
+                        <select id="reviewRating" name="Rating" class="form-select" required>
+                            <option value="5">5 stars - Excellent</option>
+                            <option value="4">4 stars - Good</option>
+                            <option value="3">3 stars - Average</option>
+                            <option value="2">2 stars - Fair</option>
+                            <option value="1">1 star - Poor</option>
+                        </select>
+                    </div>
+                    <div class="col-sm-4">
+                        <label for="reviewQuality" class="form-label">Product quality</label>
+                        <select id="reviewQuality" name="ProductQuality" class="form-select" required>
+                            <option>Excellent</option>
+                            <option>Very Good</option>
+                            <option>Good</option>
+                            <option>Fair</option>
+                            <option>Poor</option>
+                        </select>
+                    </div>
+                    <div class="col-sm-4">
+                        <label for="reviewValue" class="form-label">Value for money</label>
+                        <select id="reviewValue" name="ValueForMoney" class="form-select" required>
+                            <option>Great value</option>
+                            <option>Good value</option>
+                            <option>Fair</option>
+                            <option>Not worth the price</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label for="reviewComment" class="form-label">Your review</label>
+                        <textarea id="reviewComment" name="Comment" class="form-control" rows="4" minlength="3" maxlength="2000" required placeholder="Share your experience with this instrument"></textarea>
+                    </div>
+                    <div class="col-12"><button class="btn btn-tc-yellow px-4 py-2" type="submit">Submit Review</button></div>
+                </div>
+            </form>
+        }
+        else if (!isAuthenticated)
+        {
+            <a class="tc-ecom-write-review-link" asp-area="Identity" asp-page="/Account/Login" asp-route-returnUrl="@Url.Action("Details", "Instruments", new { id = instrument.Id })">Sign in as a customer to write a review</a>
+        }
+    </section>
+
+    @if (Model.RelatedInstruments.Count > 0)
+    {
+        <section class="tc-ecom-related" aria-labelledby="related-heading">
+            <div class="tc-catalog-heading">
+                <div><span class="tc-section-label">KEEP EXPLORING</span><h2 id="related-heading">From the Same Category</h2></div>
+                <a class="tc-see-more" asp-action="Index" asp-route-category="@instrument.Category">View all @instrument.Category</a>
+            </div>
+            <div class="row g-3">
+                @foreach (var related in Model.RelatedInstruments)
+                {
+                    <div class="col-6 col-md-3">
+                        <article class="tc-card tc-product-card tc-ecom-related-card">
+                            <a asp-action="Details" asp-route-id="@related.Instrument.Id" class="tc-product-image-link" aria-label="View @related.Instrument.Name">
+                                <div class="tc-product-image">
+                                    @if (related.Instrument.ListingMode != TuneCartASP.Models.InstrumentListingModes.RentOnly
+                                        && related.Instrument.DiscountPercent > 0)
+                                    {
+                                        <span class="tc-ecom-card-discount">-@related.Instrument.DiscountPercent%</span>
+                                    }
+                                    <img src="@related.Instrument.ImageUrl" alt="@related.Instrument.Name" loading="lazy" onerror="window.tcHandleInstrumentImageError(this)" />
+                                </div>
+                            </a>
+                            <span class="tc-ecom-verified">TuneCart Verified</span>
+                            <span class="tc-listing-mode-badge @(related.Instrument.ListingMode == TuneCartASP.Models.InstrumentListingModes.RentOnly ? "tc-listing-mode-rent" : "tc-listing-mode-sale")">
+                                @(related.Instrument.ListingMode == TuneCartASP.Models.InstrumentListingModes.RentOnly
+                                    ? "For Rent"
+                                    : related.Instrument.ListingMode == TuneCartASP.Models.InstrumentListingModes.SaleOnly ? "For Sale" : "Buy or Reserve")
+                            </span>
+                            <h3 class="tc-product-title">@related.Instrument.Name</h3>
+                            <div class="tc-ecom-card-bottom">
+                                <strong>@(related.Instrument.ListingMode == TuneCartASP.Models.InstrumentListingModes.RentOnly
+                                    ? $"₱{related.Instrument.DailyRentalRate?.ToString("N2")} / day"
+                                    : $"₱{related.Instrument.Price:N2}")</strong>
+                                <span>@(related.ReviewCount > 0 ? $"★ {related.AverageRating:0.0}" : "No ratings") · @related.SoldCount sold</span>
+                            </div>
+                        </article>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const mainImage = document.getElementById('productImage');
+            document.querySelectorAll('.tc-product-thumbnail').forEach(button => {
+                button.addEventListener('click', () => {
+                    mainImage.src = button.dataset.image;
+                    document.querySelectorAll('.tc-product-thumbnail').forEach(thumbnail => {
+                        const active = thumbnail === button;
+                        thumbnail.classList.toggle('is-active', active);
+                        thumbnail.setAttribute('aria-pressed', active.toString());
+                    });
+                });
+            });
+
+            const quantity = document.getElementById('productQuantity');
+            if (quantity) {
+                const updateQuantity = () => {
+                    const minimum = Number(quantity.min) || 1;
+                    const maximum = Number(quantity.max) || 1;
+                    const value = Math.min(maximum, Math.max(minimum, Number(quantity.value) || minimum));
+                    quantity.value = value.toString();
+                    document.querySelectorAll('[data-quantity-target]').forEach(input => input.value = value.toString());
+                };
+                quantity.addEventListener('change', updateQuantity);
+                document.getElementById('decreaseQuantity').addEventListener('click', () => {
+                    quantity.value = (Number(quantity.value) - 1).toString();
+                    updateQuantity();
+                });
+                document.getElementById('increaseQuantity').addEventListener('click', () => {
+                    quantity.value = (Number(quantity.value) + 1).toString();
+                    updateQuantity();
+                });
+                updateQuantity();
+            }
+
+            const shareButton = document.getElementById('shareProduct');
+            shareButton?.addEventListener('click', async () => {
+                const shareData = { title: document.title, url: window.location.href };
+                if (navigator.share) await navigator.share(shareData);
+                else if (navigator.clipboard) await navigator.clipboard.writeText(shareData.url);
+            });
+
+            const reviewFilters = [...document.querySelectorAll('[data-rating-filter]')];
+            const reviewItems = [...document.querySelectorAll('[data-review-rating]')];
+            const noFilteredReviews = document.getElementById('noFilteredReviews');
+            reviewFilters.forEach(filter => {
+                filter.addEventListener('click', () => {
+                    const rating = filter.dataset.ratingFilter;
+                    let visibleCount = 0;
+                    reviewItems.forEach(review => {
+                        const visible = rating === 'all'
+                            || (rating === 'comments' && review.dataset.reviewComment === 'true')
+                            || review.dataset.reviewRating === rating;
+                        review.hidden = !visible;
+                        if (visible) visibleCount++;
+                    });
+                    reviewFilters.forEach(button => button.classList.toggle('is-active', button === filter));
+                    if (noFilteredReviews) noFilteredReviews.hidden = visibleCount > 0;
+                });
+            });
+
+            const pickupDate = document.getElementById('pickupDate');
+            const returnDate = document.getElementById('returnDate');
+            if (pickupDate && returnDate) {
+                pickupDate.addEventListener('change', () => {
+                    returnDate.min = pickupDate.value;
+                    if (returnDate.value < pickupDate.value) returnDate.value = pickupDate.value;
+                });
+            }
+        })();
+    </script>
+}

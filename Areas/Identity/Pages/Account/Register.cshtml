@@ -1,0 +1,53 @@
+@page
+@model TuneCartASP.Areas.Identity.Pages.Account.RegisterModel
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Sign up";
+    ViewData["AuthActiveTab"] = "Register";
+}
+
+<p class="tc-auth-subtitle">Create an account to shop instruments and manage your bookings.</p>
+
+<form method="post" asp-route-returnUrl="@Model.ReturnUrl" class="tc-auth-form">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="tc-auth-validation"></div>
+
+    <div class="tc-auth-field">
+        <label asp-for="Input.FullName" class="form-label">Full Name <span>*</span></label>
+        <input asp-for="Input.FullName" class="form-control" placeholder="Your full name" autocomplete="name" />
+        <span asp-validation-for="Input.FullName" class="tc-auth-field-error"></span>
+    </div>
+
+    <div class="tc-auth-field">
+        <label asp-for="Input.Email" class="form-label">Email Address <span>*</span></label>
+        <input asp-for="Input.Email" type="email" class="form-control" placeholder="you@example.com" autocomplete="email" />
+        <span asp-validation-for="Input.Email" class="tc-auth-field-error"></span>
+    </div>
+
+    <div class="tc-auth-field">
+        <label asp-for="Input.Password" class="form-label">Password <span>*</span></label>
+        <div class="tc-auth-password">
+            <input asp-for="Input.Password" class="form-control" placeholder="Create a password" autocomplete="new-password" />
+            <button type="button" class="tc-password-toggle" data-password-toggle="Input_Password" aria-label="Show password" aria-pressed="false">
+                <svg class="tc-eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>
+                <svg class="tc-eye-closed" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="m3 3 18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 5.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a16 16 0 0 1-3.2 4.1M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10.7 10.7 0 0 0 4.1-.8" /></svg>
+            </button>
+        </div>
+        <span asp-validation-for="Input.Password" class="tc-auth-field-error"></span>
+    </div>
+
+    <div class="tc-auth-field">
+        <label asp-for="Input.ConfirmPassword" class="form-label">Confirm Password <span>*</span></label>
+        <div class="tc-auth-password">
+            <input asp-for="Input.ConfirmPassword" class="form-control" placeholder="Enter your password again" autocomplete="new-password" />
+            <button type="button" class="tc-password-toggle" data-password-toggle="Input_ConfirmPassword" aria-label="Show password" aria-pressed="false">
+                <svg class="tc-eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>
+                <svg class="tc-eye-closed" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="m3 3 18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 5.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7s-1.1 2.2-3.2 4.1M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10.7 10.7 0 0 0 4.1-.8" /></svg>
+            </button>
+        </div>
+        <span asp-validation-for="Input.ConfirmPassword" class="tc-auth-field-error"></span>
+    </div>
+
+    <button type="submit" class="tc-auth-submit">Create Account</button>
+</form>
+

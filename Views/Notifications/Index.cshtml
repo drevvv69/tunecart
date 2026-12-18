@@ -1,0 +1,89 @@
+@model NotificationsIndexViewModel
+@using TuneCartASP.Services
+@{
+    ViewData["Title"] = "Notifications";
+}
+
+<section class="tc-notifications-page">
+    <header class="tc-notifications-heading">
+        <div>
+            <p class="tc-notifications-eyebrow">Your TuneCart updates</p>
+            <h1>Notifications</h1>
+            <p>Actionable approvals, bookings, orders, and system updates.</p>
+        </div>
+        @if (Model.UnreadCount > 0)
+        {
+            <form asp-action="MarkAllRead" method="post">
+                <input type="hidden" name="filter" value="@Model.Filter" />
+                <input type="hidden" name="search" value="@Model.Search" />
+                <button class="tc-notification-mark-all" type="submit">Mark all as read</button>
+            </form>
+        }
+    </header>
+
+    <form class="tc-notifications-filters" asp-action="Index" method="get">
+        <label>
+            <span>Show</span>
+            <select name="filter">
+                <option value="All" selected="@(Model.Filter == "All")">All notifications</option>
+                <option value="Unread" selected="@(Model.Filter == "Unread")">Unread</option>
+                <option value="Read" selected="@(Model.Filter == "Read")">Read</option>
+            </select>
+        </label>
+        <label class="tc-notifications-search">
+            <span>Search</span>
+            <input type="search" name="search" value="@Model.Search" maxlength="128" placeholder="Search notifications" />
+        </label>
+        <button type="submit">Filter</button>
+        <a class="tc-notifications-reset" asp-action="Index">Reset</a>
+    </form>
+
+    @if (Model.Notifications.Count == 0)
+    {
+        <div class="tc-notifications-empty">
+            <span aria-hidden="true">♢</span>
+            <h2>No notifications found</h2>
+            <p>New updates will appear here.</p>
+        </div>
+    }
+    else
+    {
+        <div class="tc-notifications-list">
+            @foreach (var notification in Model.Notifications)
+            {
+                <article class="tc-notification-card @(notification.IsRead ? "is-read" : "is-unread")">
+                    <span class="tc-notification-status-dot" aria-hidden="true"></span>
+                    <div class="tc-notification-content">
+                        <div class="tc-notification-card-heading">
+                            <span class="tc-notification-category">@notification.Category</span>
+                            <h2>@notification.Title</h2>
+                            <time datetime="@notification.CreatedAt.ToString("O")">@NotificationTimeFormatter.Format(notification.CreatedAt)</time>
+                        </div>
+                        <p>@notification.Message</p>
+                        @if (!string.IsNullOrWhiteSpace(notification.ActionUrl) && Url.IsLocalUrl(notification.ActionUrl))
+                        {
+                            <a class="tc-notification-open" href="@notification.ActionUrl">@notification.ActionLabel</a>
+                        }
+                    </div>
+                    @if (!notification.IsRead)
+                    {
+                        <form asp-action="MarkRead" method="post">
+                            <input type="hidden" name="id" value="@notification.Id" />
+                            <input type="hidden" name="filter" value="@Model.Filter" />
+                            <input type="hidden" name="search" value="@Model.Search" />
+                            <button class="tc-notification-mark-read" type="submit">Mark read</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <span class="tc-notification-read-label">Read</span>
+                    }
+                </article>
+            }
+        </div>
+        @if (Model.Notifications.Count == 100)
+        {
+            <p class="tc-notifications-limit">Showing the 100 most recent matching notifications.</p>
+        }
+    }
+</section>

@@ -1,0 +1,571 @@
+@model TuneCartASP.Models.StudioBookingInputModel
+@{
+    var studio = (TuneCartASP.Models.StudioShowcaseViewModel)ViewBag.StudioShowcase;
+    var similarStudios = ViewBag.SimilarStudios as IReadOnlyList<TuneCartASP.Models.StudioShowcaseViewModel>
+        ?? new List<TuneCartASP.Models.StudioShowcaseViewModel>();
+    var savedStudioIds = ViewBag.SavedStudioIds as HashSet<int> ?? new HashSet<int>();
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
+    var canBook = !isAuthenticated || User.IsInRole("Customer");
+    ViewData["Title"] = $"Book {studio.Room.Name}";
+    var studioImageMatch = System.Text.RegularExpressions.Regex.Match(
+        studio.ImagePath,
+        @"studio(?<number>\d+)(?:\.\d+)?\.(?:png|jpg)$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    var studioNumber = studioImageMatch.Success
+        ? studioImageMatch.Groups["number"].Value
+        : string.Empty;
+    var galleryImages = studioNumber switch
+    {
+        "1" => new[]
+        {
+            "/images/studio1.jpg",
+            "/images/studio1.1.jpg",
+            "/images/studio1.2.jpg",
+            "/images/studio1.3.jpg"
+        },
+        "2" => new[]
+        {
+            "/images/studio2.jpg",
+            "/images/studio2.1.jpg",
+            "/images/studio2.2.png",
+            "/images/studio2.3.png"
+        },
+        "5" => new[]
+        {
+            studio.ImagePath,
+            "/images/studio5.jpg",
+            "/images/studio5.1.jpg",
+            "/images/studio5.2.jpg",
+            "/images/studio5.3.jpg"
+        }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+        "6" => new[]
+        {
+            "/images/studio6.png",
+            "/images/studio6.1.jpg",
+            "/images/studio6.2.jpg"
+        },
+        _ when studioImageMatch.Success => Enumerable.Range(0, 4)
+            .Select(index => index == 0
+                ? $"/images/studio{studioNumber}.png"
+                : $"/images/studio{studioNumber}.{index}.png")
+            .ToArray(),
+        _ => [studio.ImagePath]
+    };
+    var thumbnails = galleryImages;
+    var amenityItems = new[]
+    {
+        ("Air-Conditioned Room", "❄"),
+        ("Acoustic Soundproofing", "◌"),
+        ("High-Speed Wi-Fi", "≋"),
+        ("Full Drum Kit & Cymbals", "◉"),
+        ("Guitar & Bass Amplifiers", "⌁"),
+        ("Studio Reference Monitors", "▥"),
+        ("Vocal Microphones & Mixer", "◉"),
+        ("Free On-Site Parking", "P")
+    };
+}
+
+<div class="tc-hotel-booking-page container py-4">
+    <nav class="tc-hotel-breadcrumb" aria-label="Breadcrumb">
+        <a asp-controller="StudioBookings" asp-action="Create">&larr; Back to all studios</a>
+        <span>TuneCart &gt; Studio Booking &gt; @studio.Room.Name</span>
+    </nav>
+
+    @if (TempData["Error"] is string error)
+    {
+        <div class="alert alert-danger" role="alert">@error</div>
+    }
+    @if (TempData["Success"] is string success)
+    {
+        <div class="alert alert-success" role="status">@success</div>
+    }
+
+    <div id="wishlistToast" class="tc-wishlist-toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <div class="tc-hotel-layout">
+        <main class="tc-hotel-main">
+            <section class="tc-hotel-gallery" aria-label="Studio photo gallery">
+                <div class="tc-hotel-hero-frame">
+                    <img id="studioHeroImage" src="@studio.ImagePath" alt="@studio.Room.Name" onerror="this.onerror=null;this.src='@studio.ImagePath';" />
+                    <button type="button" id="galleryPrevious" class="tc-hotel-gallery-nav tc-hotel-gallery-prev" aria-label="Previous photo">&lt;</button>
+                    <button type="button" id="galleryNext" class="tc-hotel-gallery-nav tc-hotel-gallery-next" aria-label="Next photo">&gt;</button>
+                    <button type="button" id="shareStudio" class="tc-hotel-share" aria-label="Share this studio">Share</button>
+                </div>
+                <div class="tc-hotel-thumbnails" id="studioThumbnails">
+                    @foreach (var image in thumbnails)
+                    {
+                        <button type="button" class="tc-hotel-thumbnail" data-image="@image" aria-label="View studio photo">
+                            <img src="@image" alt="" loading="lazy" onerror="this.onerror=null;this.src='@studio.ImagePath';" />
+                        </button>
+                    }
+                </div>
+            </section>
+
+            <section class="tc-hotel-section tc-hotel-details">
+                <span class="tc-section-label">DETAILS ABOUT THE STUDIO</span>
+                <h1>@studio.Room.Name</h1>
+                <p>@(string.IsNullOrWhiteSpace(studio.Room.Description)
+                    ? "A sound-treated studio in Calapan City built for focused practice and polished recordings."
+                    : studio.Room.Description)</p>
+                <p>Designed with balanced acoustics and a comfortable room footprint, this studio supports solo practice,
+                    full-band rehearsal, vocal tracking, and podcasting. The layout gives groups enough room to play together
+                    while keeping conversations and recordings clear.</p>
+            </section>
+
+            <section class="tc-hotel-section" aria-labelledby="amenities-heading">
+                <span class="tc-section-label">STUDIO AMENITIES &amp; INCLUDED GEAR</span>
+                <h2 id="amenities-heading">Everything you need for your session</h2>
+                <div class="tc-hotel-amenities">
+                    @foreach (var amenity in amenityItems)
+                    {
+                        <div class="tc-hotel-amenity">
+                            <span aria-hidden="true">@amenity.Item2</span>
+                            <strong>@amenity.Item1</strong>
+                        </div>
+                    }
+                </div>
+            </section>
+
+            <section class="tc-hotel-section tc-hotel-calendar-section" aria-labelledby="availability-heading">
+                <div class="tc-hotel-section-heading">
+                    <div>
+                        <span class="tc-section-label">AVAILABILITY</span>
+                        <h2 id="availability-heading">Choose your session date</h2>
+                    </div>
+                    <div class="tc-hotel-calendar-tools">
+                        <button type="button" id="previousMonth">&lt; Prev</button>
+                        <button type="button" id="todayMonth">Today</button>
+                        <button type="button" id="nextMonth">Next &gt;</button>
+                        <button type="button" id="clearDate">Clear</button>
+                    </div>
+                </div>
+                <div class="tc-hotel-calendars" id="dualCalendar"></div>
+            </section>
+        </main>
+
+        <aside class="tc-hotel-sidebar">
+            <section class="tc-hotel-card tc-hotel-spec-card">
+                <span class="tc-section-label">QUICK STUDIO SPECS</span>
+                <div class="tc-hotel-spec-row"><span aria-hidden="true">♙</span><div><small>Capacity</small><strong>Up to 6 Musicians</strong></div></div>
+                <div class="tc-hotel-spec-row"><span aria-hidden="true">▤</span><div><small>Equipment</small><strong>Full Backline &amp; PA Included</strong></div></div>
+                <div class="tc-hotel-spec-row"><span aria-hidden="true">⌂</span><div><small>Room Type</small><strong>Sound-Treated Studio</strong></div></div>
+                <div class="tc-hotel-spec-row"><span aria-hidden="true">●</span><div><small>Branch</small><strong>Calapan City, Oriental Mindoro</strong></div></div>
+            </section>
+
+            <section class="tc-hotel-rate-card">
+                <span>Rates Start At</span>
+                <strong>₱@studio.Room.HourlyRate.ToString("N2") <small>/ Hour</small></strong>
+            </section>
+
+            @if (canBook)
+            {
+                <form asp-action="Create" method="post" id="studioBookingForm" class="tc-hotel-card tc-hotel-booking-card"
+                      data-hourly-rate="@studio.Room.HourlyRate.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" asp-for="StudioRoomId" />
+                    <input type="hidden" asp-for="TimeSlot" id="selectedTimeSlot" />
+                    <input type="hidden" asp-for="BookingDate" asp-format="{0:yyyy-MM-dd}" id="bookingDateState" />
+                    <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+                    <span class="tc-section-label">RESERVATION FORM</span>
+                    <h2>Book this studio</h2>
+
+                    <span class="tc-hotel-date-label">Session Date *</span>
+                    <div id="selectedDateBadge" class="tc-hotel-date-badge" role="status" aria-live="polite" tabindex="0">
+                        @(Model.BookingDate?.ToString("MMMM d, yyyy") ?? "Select a date")
+                    </div>
+
+                    <fieldset class="tc-hotel-slot-fieldset">
+                        <legend>Available Time Slots *</legend>
+                        <div class="tc-hotel-slot-grid" id="slotGrid">
+                            @foreach (var slot in new[] { "9:00 - 10:00 AM", "10:00 - 11:00 AM", "11:00 - 12:00 PM", "1:00 - 2:00 PM", "2:00 - 3:00 PM", "3:00 - 4:00 PM", "4:00 - 5:00 PM", "5:00 - 6:00 PM", "6:00 - 7:00 PM", "7:00 - 8:00 PM" })
+                            {
+                                <button type="button" class="tc-hotel-slot" data-slot="@slot" disabled>
+                                    <span>@slot</span>
+                                    <small>Checking</small>
+                                </button>
+                            }
+                        </div>
+                        <p id="slotMessage" aria-live="polite">Choose a date to check availability.</p>
+                    </fieldset>
+
+                    <label for="bookingNotes">Purpose / Notes</label>
+                    <textarea asp-for="Notes" id="bookingNotes" class="form-control" rows="3" maxlength="500" placeholder="Full band rehearsal"></textarea>
+
+                    <div class="tc-hotel-booking-total">
+                        <span>Booking Total</span>
+                        <strong id="bookingTotal">₱@studio.Room.HourlyRate.ToString("N2")</strong>
+                    </div>
+
+                    @if (isAuthenticated)
+                    {
+                        <button type="submit" id="confirmStudioBooking" class="tc-hotel-confirm" disabled>Confirm Studio Booking</button>
+                    }
+                    else
+                    {
+                        <a id="confirmStudioBooking"
+                           class="tc-hotel-confirm is-disabled"
+                           asp-area="Identity"
+                           asp-page="/Account/Login"
+                           asp-route-returnUrl="@Url.Action("Book", "StudioBookings", new { studioId = Model.StudioRoomId, date = Model.BookingDate?.ToString("yyyy-MM-dd") })"
+                           asp-route-reason="sign-in-required">Confirm Studio Booking</a>
+                    }
+                </form>
+            }
+
+            <section class="tc-hotel-card tc-hotel-support">
+                <span class="tc-section-label">STUDIO FRONT DESK &amp; RESERVATIONS</span>
+                <strong>+63 917 888 5959</strong>
+                <small>Daily, 9:00 AM – 8:00 PM</small>
+            </section>
+            <section class="tc-hotel-card tc-hotel-support">
+                <span class="tc-section-label">NEED LIVE SUPPORT?</span>
+                <strong>studio@tunecart.ph</strong>
+                <small>We usually reply within the hour.</small>
+            </section>
+        </aside>
+    </div>
+
+    <section class="tc-hotel-similar" aria-labelledby="similar-heading">
+        <div class="tc-hotel-section-heading">
+            <div>
+                <span class="tc-section-label">BROWSE SIMILAR STUDIOS</span>
+                <h2 id="similar-heading">More rooms for your next session</h2>
+            </div>
+        </div>
+        <div class="tc-hotel-similar-grid">
+            @foreach (var room in similarStudios)
+            {
+                <article class="tc-hotel-card tc-hotel-similar-card">
+                    <div class="tc-hotel-similar-media">
+                        <a asp-action="Book" asp-route-studioId="@room.Room.Id" class="tc-hotel-similar-photo">
+                            <img src="@room.ImagePath" alt="@room.Room.Name" loading="lazy" />
+                        </a>
+                        <button type="button"
+                                class="tc-wishlist-btn @(savedStudioIds.Contains(room.Room.Id) ? "is-saved" : "")"
+                                data-studio-id="@room.Room.Id"
+                                aria-label="@(savedStudioIds.Contains(room.Room.Id) ? "Remove" : "Add") @room.Room.Name @(savedStudioIds.Contains(room.Room.Id) ? "from" : "to") wishlist"
+                                aria-pressed="@(savedStudioIds.Contains(room.Room.Id) ? "true" : "false")">♡</button>
+                    </div>
+                    <div class="tc-hotel-similar-copy">
+                        <span class="tc-hotel-tag">Up to 6 Musicians</span>
+                        <span class="tc-hotel-tag">@room.Equipment.FirstOrDefault()</span>
+                        <h3><a asp-action="Book" asp-route-studioId="@room.Room.Id">@room.Room.Name</a></h3>
+                        <p>From <strong>₱@room.Room.HourlyRate.ToString("N2") / Hour</strong></p>
+                    </div>
+                </article>
+            }
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+    @if (canBook)
+    {
+        <script>
+            (() => {
+                const roomId = document.getElementById('StudioRoomId');
+                const dateInput = document.getElementById('bookingDateState');
+                const dateBadge = document.getElementById('selectedDateBadge');
+                const timeSlotInput = document.getElementById('selectedTimeSlot');
+                const bookingForm = document.getElementById('studioBookingForm');
+                const bookingTotal = document.getElementById('bookingTotal');
+                const slotButtons = [...document.querySelectorAll('.tc-hotel-slot')];
+                const slotMessage = document.getElementById('slotMessage');
+                const confirmButton = document.getElementById('confirmStudioBooking');
+                const calendar = document.getElementById('dualCalendar');
+                const wishlistToast = document.getElementById('wishlistToast');
+                const antiforgeryToken = document.querySelector(
+                    '#studioBookingForm input[name="__RequestVerificationToken"]'
+                )?.value;
+                let visibleMonth = dateInput.value
+                    ? new Date(`${dateInput.value}T00:00:00`)
+                    : new Date();
+                if (Number.isNaN(visibleMonth.getTime())) visibleMonth = new Date();
+                let availabilityRequest;
+
+                const updateDateBadge = () => {
+                    const selectedDate = dateInput.value
+                        ? new Date(`${dateInput.value}T00:00:00`)
+                        : null;
+                    dateBadge.textContent = selectedDate && !Number.isNaN(selectedDate.getTime())
+                        ? new Intl.DateTimeFormat(undefined, {
+                            month: 'long',
+                            day: 'numeric',
+                            year: 'numeric'
+                        }).format(selectedDate)
+                        : 'Select a date';
+
+                    bookingForm.classList.toggle(
+                        'is-awaiting-date',
+                        !selectedDate || Number.isNaN(selectedDate.getTime())
+                    );
+                };
+
+                const updateBookingTotal = () => {
+                    const hourlyRate = Number(bookingForm.dataset.hourlyRate);
+                    bookingTotal.textContent = `₱${hourlyRate.toLocaleString('en-PH', {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2
+                    })}`;
+                };
+
+                const showWishlistToast = message => {
+                    wishlistToast.textContent = message;
+                    wishlistToast.classList.add('is-visible');
+                    window.clearTimeout(showWishlistToast.timeoutId);
+                    showWishlistToast.timeoutId = window.setTimeout(() => {
+                        wishlistToast.classList.remove('is-visible');
+                    }, 2800);
+                };
+
+                document.querySelectorAll('.tc-wishlist-btn').forEach(button => {
+                    button.addEventListener('click', async () => {
+                        const studioRoomId = Number(button.dataset.studioId);
+                        button.disabled = true;
+                        try {
+                            const response = await fetch('/StudioBookings/ToggleWishlist', {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/x-www-form-urlencoded',
+                                    'RequestVerificationToken': antiforgeryToken ?? ''
+                                },
+                                body: new URLSearchParams({
+                                    studioRoomId: String(studioRoomId),
+                                    __RequestVerificationToken: antiforgeryToken ?? ''
+                                })
+                            });
+                            if (response.status === 401) {
+                                const loginUrl = new URL('/Identity/Account/Login', window.location.origin);
+                                loginUrl.searchParams.set(
+                                    'returnUrl',
+                                    `${window.location.pathname}${window.location.search}`
+                                );
+                                window.location.assign(loginUrl.toString());
+                                return;
+                            }
+                            if (!response.ok) throw new Error('Wishlist request failed.');
+
+                            const result = await response.json();
+                            button.classList.toggle('is-saved', result.saved);
+                            button.setAttribute('aria-pressed', result.saved.toString());
+                            button.setAttribute(
+                                'aria-label',
+                                `${result.saved ? 'Remove' : 'Add'} studio ${result.saved ? 'from' : 'to'} wishlist`
+                            );
+                            showWishlistToast(result.message);
+                        } catch (error) {
+                            showWishlistToast('Could not update your wishlist. Please try again.');
+                        } finally {
+                            button.disabled = false;
+                        }
+                    });
+                });
+
+                const formatKey = date => [
+                    date.getFullYear(),
+                    String(date.getMonth() + 1).padStart(2, '0'),
+                    String(date.getDate()).padStart(2, '0')
+                ].join('-');
+
+                const updateLoginReturnUrl = () => {
+                    if (!(confirmButton instanceof HTMLAnchorElement)) return;
+                    const loginUrl = new URL(confirmButton.href);
+                    const returnUrl = new URL('/StudioBookings/Book', window.location.origin);
+                    returnUrl.searchParams.set('studioId', roomId.value);
+                    if (dateInput.value) returnUrl.searchParams.set('date', dateInput.value);
+                    loginUrl.searchParams.set('returnUrl', `${returnUrl.pathname}${returnUrl.search}`);
+                    confirmButton.href = loginUrl.toString();
+                };
+
+                const updateConfirm = () => {
+                    const complete = Boolean(roomId.value && dateInput.value && timeSlotInput.value);
+                    if (confirmButton instanceof HTMLButtonElement) {
+                        confirmButton.disabled = !complete;
+                    } else {
+                        confirmButton.classList.toggle('is-disabled', !complete);
+                        confirmButton.setAttribute('aria-disabled', (!complete).toString());
+                        confirmButton.tabIndex = complete ? 0 : -1;
+                    }
+                    updateLoginReturnUrl();
+                };
+
+                const resetSlots = status => {
+                    timeSlotInput.value = '';
+                    slotButtons.forEach(button => {
+                        button.disabled = true;
+                        button.classList.remove('is-selected', 'is-booked', 'is-available');
+                        button.querySelector('small').textContent = status;
+                    });
+                    updateConfirm();
+                };
+
+                const refreshSlots = async () => {
+                    if (!dateInput.value) {
+                        resetSlots('Select date');
+                        slotMessage.textContent = 'Choose a date to check availability.';
+                        return;
+                    }
+                    if (availabilityRequest) availabilityRequest.abort();
+                    availabilityRequest = new AbortController();
+                    resetSlots('Checking');
+                    slotMessage.textContent = 'Checking available times...';
+                    try {
+                        const query = new URLSearchParams({ roomId: roomId.value, date: dateInput.value });
+                        const response = await fetch(`/StudioBookings/GetBookedSlots?${query}`, { signal: availabilityRequest.signal });
+                        if (!response.ok) throw new Error('Availability request failed.');
+                        const booked = await response.json();
+                        slotButtons.forEach(button => {
+                            const isBooked = booked.includes(button.dataset.slot);
+                            button.disabled = isBooked;
+                            button.classList.toggle('is-booked', isBooked);
+                            button.classList.toggle('is-available', !isBooked);
+                            button.querySelector('small').textContent = isBooked ? 'Booked' : 'Available';
+                        });
+                        slotMessage.textContent = 'Select one of the available one-hour slots.';
+                    } catch (error) {
+                        if (error.name === 'AbortError') return;
+                        resetSlots('Unavailable');
+                        slotMessage.textContent = 'Could not load availability. Please select the date again.';
+                    }
+                    updateConfirm();
+                };
+
+                const selectDate = dateKey => {
+                    dateInput.value = dateKey;
+                    updateDateBadge();
+                    updateBookingTotal();
+                    renderCalendars();
+                    refreshSlots();
+                };
+
+                dateBadge.addEventListener('click', () => {
+                    document.getElementById('availability-heading')
+                        .scrollIntoView({ behavior: 'smooth' });
+                });
+                dateBadge.addEventListener('keydown', event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        document.getElementById('availability-heading')
+                            .scrollIntoView({ behavior: 'smooth' });
+                    }
+                });
+
+                const renderMonth = (year, month) => {
+                    const monthDate = new Date(year, month, 1);
+                    const monthPanel = document.createElement('section');
+                    monthPanel.className = 'tc-hotel-calendar';
+                    const title = document.createElement('h3');
+                    title.textContent = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(monthDate);
+                    monthPanel.append(title);
+                    const weekdays = document.createElement('div');
+                    weekdays.className = 'tc-hotel-calendar-weekdays';
+                    ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].forEach(day => {
+                        const label = document.createElement('span');
+                        label.textContent = day;
+                        weekdays.append(label);
+                    });
+                    monthPanel.append(weekdays);
+                    const grid = document.createElement('div');
+                    grid.className = 'tc-hotel-calendar-grid';
+                    const firstOffset = monthDate.getDay();
+                    const days = new Date(year, month + 1, 0).getDate();
+                    for (let index = 0; index < firstOffset; index++) {
+                        grid.append(document.createElement('span'));
+                    }
+                    const todayKey = formatKey(new Date());
+                    for (let day = 1; day <= days; day++) {
+                        const date = new Date(year, month, day);
+                        const key = formatKey(date);
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.textContent = String(day);
+                        button.dataset.date = key;
+                        button.disabled = key < todayKey;
+                        button.classList.toggle('is-selected', key === dateInput.value);
+                        button.setAttribute('aria-pressed', (key === dateInput.value).toString());
+                        button.addEventListener('click', () => selectDate(key));
+                        grid.append(button);
+                    }
+                    monthPanel.append(grid);
+                    return monthPanel;
+                };
+
+                const renderCalendars = () => {
+                    const year = visibleMonth.getFullYear();
+                    const month = visibleMonth.getMonth();
+                    calendar.replaceChildren(
+                        renderMonth(year, month),
+                        renderMonth(year, month + 1)
+                    );
+                };
+
+                if (confirmButton instanceof HTMLAnchorElement) {
+                    confirmButton.addEventListener('click', event => {
+                        if (confirmButton.getAttribute('aria-disabled') === 'true') event.preventDefault();
+                    });
+                }
+                slotButtons.forEach(button => button.addEventListener('click', () => {
+                    if (button.disabled) return;
+                    slotButtons.forEach(slot => slot.classList.toggle('is-selected', slot === button));
+                    timeSlotInput.value = button.dataset.slot;
+                    updateConfirm();
+                }));
+
+                document.getElementById('previousMonth').addEventListener('click', () => {
+                    visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() - 1, 1);
+                    renderCalendars();
+                });
+                document.getElementById('nextMonth').addEventListener('click', () => {
+                    visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 1);
+                    renderCalendars();
+                });
+                document.getElementById('todayMonth').addEventListener('click', () => {
+                    const today = new Date();
+                    visibleMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+                    selectDate(formatKey(today));
+                });
+                document.getElementById('clearDate').addEventListener('click', () => {
+                    dateInput.value = '';
+                    updateDateBadge();
+                    resetSlots('Select date');
+                    renderCalendars();
+                });
+
+                const galleryImages = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(galleryImages));
+                let galleryIndex = Math.max(0, galleryImages.indexOf('@studio.ImagePath'));
+                const heroImage = document.getElementById('studioHeroImage');
+                const showGalleryImage = index => {
+                    galleryIndex = (index + galleryImages.length) % galleryImages.length;
+                    heroImage.src = galleryImages[galleryIndex];
+                };
+                document.getElementById('galleryPrevious').addEventListener('click', () => showGalleryImage(galleryIndex - 1));
+                document.getElementById('galleryNext').addEventListener('click', () => showGalleryImage(galleryIndex + 1));
+                document.querySelectorAll('.tc-hotel-thumbnail').forEach(button => button.addEventListener('click', () => {
+                    showGalleryImage(galleryImages.indexOf(button.dataset.image));
+                }));
+                document.getElementById('shareStudio').addEventListener('click', async () => {
+                    if (navigator.share) {
+                        await navigator.share({ title: '@studio.Room.Name', url: window.location.href });
+                    } else {
+                        await navigator.clipboard.writeText(window.location.href);
+                        document.getElementById('shareStudio').textContent = 'Link copied';
+                    }
+                });
+
+                renderCalendars();
+                updateDateBadge();
+                updateBookingTotal();
+                refreshSlots();
+                updateConfirm();
+
+                bookingForm.addEventListener('submit', () => {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                });
+
+                if (document.querySelector('.tc-hotel-booking-page > .alert')) {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+            })();
+        </script>
+    }
+}

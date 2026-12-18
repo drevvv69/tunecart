@@ -1,0 +1,340 @@
+@{
+    ViewData["Title"] = "Staff Operations & POS";
+    var instruments = ViewBag.Instruments as List<TuneCartASP.Models.Instrument> ?? [];
+    var reservations = ViewBag.Reservations as List<TuneCartASP.Models.InstrumentReservation> ?? [];
+    var bookings = ViewBag.StudioBookings as List<TuneCartASP.Models.StudioBooking> ?? [];
+    var customerNames = ViewBag.CustomerNames as Dictionary<string, string> ?? new(StringComparer.Ordinal);
+    var availableUnits = (int)(ViewBag.AvailableInstrumentUnits ?? 0);
+    var activeReservations = (int)(ViewBag.ActiveReservationCount ?? 0);
+    var upcomingSessions = (int)(ViewBag.UpcomingStudioSessionCount ?? 0);
+
+    string CustomerName(string customerId) =>
+        customerId == "WALK-IN" ? "Walk-in Customer" :
+        customerNames.TryGetValue(customerId, out var name) ? name : customerId;
+    string StatusClass(string status) => status.ToLowerInvariant() switch
+    {
+        "pending" => "tc-queue-status-pending",
+        "approved" => "tc-queue-status-approved",
+        "confirmed" => "tc-queue-status-confirmed",
+        "completed" => "tc-queue-status-completed",
+        "cancelled" => "tc-queue-status-cancelled",
+        _ => "tc-queue-status-neutral"
+    };
+    string StatusIcon(string status) => status.ToLowerInvariant() switch
+    {
+        "pending" => "!",
+        "approved" or "confirmed" or "completed" => "✓",
+        "cancelled" => "×",
+        _ => "•"
+    };
+    bool IsTerminalStatus(string status) =>
+        status is "Completed" or "Cancelled";
+}
+
+<section class="tc-staff-page">
+    <header class="tc-staff-toolbar">
+        <div>
+            <span class="tc-staff-eyebrow">TUNECART STAFF OPERATIONS</span>
+            <h1>Staff POS, Reservations &amp; Studio Desk</h1>
+            <p>Process sales, reservations, and today’s studio check-ins.</p>
+        </div>
+        <div class="tc-staff-toolbar-actions">
+            <span class="tc-staff-shift-pill"><span aria-hidden="true">●</span> @DateTime.Now.ToString("ddd, MMM dd, yyyy") · Front desk</span>
+            <a href="#pos-section" class="tc-staff-quick-link">New walk-in sale</a>
+        </div>
+    </header>
+
+    @if (TempData["Success"] != null)
+    {
+        <div class="alert alert-success rounded-3 fw-semibold" role="status">@TempData["Success"]</div>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-danger rounded-3 fw-semibold" role="alert">@TempData["Error"]</div>
+    }
+
+    <section class="tc-staff-kpi-grid" aria-label="Front desk key metrics">
+        <a class="tc-staff-kpi" href="#pos-section" data-staff-kpi="stock">
+            <span class="tc-staff-kpi-label">AVAILABLE INSTRUMENTS</span>
+            <strong class="tc-tabular">@availableUnits</strong>
+            <span>units in stock <span aria-hidden="true">→</span></span>
+        </a>
+        <a class="tc-staff-kpi" href="#reservations-section" data-staff-kpi="active">
+            <span class="tc-staff-kpi-label">PENDING / ACTIVE RESERVATIONS</span>
+            <strong class="tc-tabular">@activeReservations</strong>
+            <span>to monitor <span aria-hidden="true">→</span></span>
+        </a>
+        <a class="tc-staff-kpi" href="#bookings-section" data-staff-kpi="active">
+            <span class="tc-staff-kpi-label">UPCOMING STUDIO SESSIONS</span>
+            <strong class="tc-tabular">@upcomingSessions</strong>
+            <span>upcoming <span aria-hidden="true">→</span></span>
+        </a>
+    </section>
+
+    <section id="pos-section" class="tc-staff-card tc-staff-pos" aria-labelledby="pos-heading">
+        <div class="tc-staff-section-heading">
+            <span class="tc-staff-step">01</span>
+            <div>
+                <h2 id="pos-heading">Walk-In Instrument POS</h2>
+                <p>Choose an in-stock instrument and confirm the total before completing the sale.</p>
+            </div>
+        </div>
+        <form asp-action="RecordWalkInSale" method="post" class="tc-pos-form">
+            @Html.AntiForgeryToken()
+            <div class="tc-pos-field">
+                <label for="customerName">Customer name</label>
+                <input id="customerName" type="text" name="customerName" class="form-control" placeholder="Walk-in customer name" required maxlength="256" autocomplete="name" />
+            </div>
+            <div class="tc-pos-field">
+                <label for="instrumentId">Select instrument</label>
+                <select id="instrumentId" name="instrumentId" class="form-select" required>
+                    <option value="" data-price="0" data-stock="0">Choose available instrument</option>
+                    @foreach (var item in instruments)
+                    {
+                        <option value="@item.Id"
+                                data-price="@item.Price.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)"
+                                data-stock="@item.StockQuantity">
+                            @item.Name — ₱@item.Price.ToString("N2") · @item.StockQuantity in stock
+                        </option>
+                    }
+                </select>
+                <span id="tc-pos-stock-note" class="tc-pos-field-note">Select an instrument to see current stock.</span>
+            </div>
+            <div class="tc-pos-field tc-pos-quantity">
+                <label for="quantity">Quantity</label>
+                <input id="quantity" type="number" name="quantity" class="form-control tc-tabular" value="1" min="1" max="1" required />
+            </div>
+            <div class="tc-pos-submit">
+                <button type="submit" class="tc-pos-complete">Complete Sale</button>
+            </div>
+        </form>
+        <div class="tc-pos-total" aria-live="polite">
+            <span>Subtotal / Total</span>
+            <strong class="tc-tabular" id="tc-pos-total">₱0.00</strong>
+        </div>
+    </section>
+
+    <section id="reservations-section" class="tc-staff-card" aria-labelledby="reservations-heading">
+        <div class="tc-staff-section-heading tc-staff-table-heading">
+            <span class="tc-staff-step">02</span>
+            <div>
+                <h2 id="reservations-heading">Instrument Reservations</h2>
+                <p>Review the customer, reservation window, amount, and next available action.</p>
+            </div>
+        </div>
+        <div class="tc-queue-filters" data-queue-filter="reservations">
+            <label>
+                <span>Search reservations</span>
+                <input type="search" class="form-control" placeholder="Customer, instrument, or date" data-search />
+            </label>
+            <label>
+                <span>Status</span>
+                <select class="form-select" data-status>
+                    <option value="all">All</option>
+                    <option value="pending">Pending</option>
+                    <option value="approved-confirmed">Approved / Confirmed</option>
+                    <option value="active">Pending / Approved / Confirmed</option>
+                    <option value="completed">Completed</option>
+                    <option value="cancelled">Cancelled</option>
+                </select>
+            </label>
+            <span class="tc-queue-result-count" aria-live="polite"></span>
+        </div>
+        <div class="table-responsive">
+            <table class="table tc-queue-table align-middle mb-0">
+                <thead>
+                    <tr><th>Customer</th><th>Instrument</th><th>Reservation window</th><th class="text-end">Total</th><th>Status</th><th>Actions</th></tr>
+                </thead>
+                <tbody>
+                    @if (reservations.Count == 0)
+                    {
+                        <tr class="tc-queue-empty"><td colspan="6">No instrument reservations recorded.</td></tr>
+                    }
+                    @foreach (var reservation in reservations)
+                    {
+                        var customer = CustomerName(reservation.CustomerId);
+                        var instrumentName = reservation.Instrument?.Name ?? $"Instrument #{reservation.InstrumentId}";
+                        var searchText = $"{customer} {instrumentName} {reservation.PickupDate:MMM dd, yyyy} {reservation.ReturnDate:MMM dd, yyyy}";
+                        <tr data-queue-row data-status-value="@reservation.Status.ToLowerInvariant()" data-search-value="@searchText">
+                            <td><strong>@customer</strong><small>@reservation.CustomerId</small></td>
+                            <td>@instrumentName</td>
+                            <td>@reservation.PickupDate?.ToLocalTime().ToString("MMM dd, yyyy") – @reservation.ReturnDate?.ToLocalTime().ToString("MMM dd, yyyy")</td>
+                            <td class="text-end tc-tabular">₱@reservation.TotalFee.ToString("N2")</td>
+                            <td><span class="tc-queue-status @StatusClass(reservation.Status)"><span aria-hidden="true">@StatusIcon(reservation.Status)</span>@reservation.Status</span></td>
+                            <td>
+                                @if (IsTerminalStatus(reservation.Status))
+                                {
+                                    <span class="tc-queue-readonly">@StatusIcon(reservation.Status) @reservation.Status</span>
+                                }
+                                else
+                                {
+                                    <form asp-action="UpdateReservationStatus" method="post" class="tc-queue-actions">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@reservation.Id" />
+                                        @if (reservation.Status == "Pending")
+                                        {
+                                            <button type="submit" name="status" value="Approved" class="tc-queue-action-primary">Approve</button>
+                                        }
+                                        else if (reservation.Status == "Approved")
+                                        {
+                                            <button type="submit" name="status" value="Completed" class="tc-queue-action-success">Mark Picked Up</button>
+                                        }
+                                        <button type="submit" name="status" value="Cancelled" class="tc-queue-action-cancel">Cancel</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    <tr class="tc-queue-no-results" hidden><td colspan="6">No reservations match these filters.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section id="bookings-section" class="tc-staff-card" aria-labelledby="bookings-heading">
+        <div class="tc-staff-section-heading tc-staff-table-heading">
+            <span class="tc-staff-step">03</span>
+            <div>
+                <h2 id="bookings-heading">Studio Check-Ins</h2>
+                <p>Confirm upcoming sessions and record completed check-ins.</p>
+            </div>
+        </div>
+        <div class="tc-queue-filters" data-queue-filter="bookings">
+            <label>
+                <span>Search studio sessions</span>
+                <input type="search" class="form-control" placeholder="Customer, studio, or date" data-search />
+            </label>
+            <label>
+                <span>Status</span>
+                <select class="form-select" data-status>
+                    <option value="all">All</option>
+                    <option value="pending">Pending</option>
+                    <option value="approved-confirmed">Approved / Confirmed</option>
+                    <option value="active">Pending / Approved / Confirmed</option>
+                    <option value="completed">Completed</option>
+                    <option value="cancelled">Cancelled</option>
+                </select>
+            </label>
+            <span class="tc-queue-result-count" aria-live="polite"></span>
+        </div>
+        <div class="table-responsive">
+            <table class="table tc-queue-table align-middle mb-0">
+                <thead>
+                    <tr><th>Customer</th><th>Studio room</th><th>Session date &amp; time</th><th class="text-end">Total</th><th>Status</th><th>Actions</th></tr>
+                </thead>
+                <tbody>
+                    @if (bookings.Count == 0)
+                    {
+                        <tr class="tc-queue-empty"><td colspan="6">No studio bookings found.</td></tr>
+                    }
+                    @foreach (var booking in bookings)
+                    {
+                        var customer = CustomerName(booking.CustomerId);
+                        var roomName = booking.StudioRoom?.Name ?? $"Studio #{booking.StudioRoomId}";
+                        var searchText = $"{customer} {roomName} {booking.BookingDate:MMM dd, yyyy} {booking.TimeSlot}";
+                        <tr data-queue-row data-status-value="@booking.Status.ToLowerInvariant()" data-search-value="@searchText">
+                            <td><strong>@customer</strong><small>@booking.CustomerId</small></td>
+                            <td>@roomName</td>
+                            <td>@booking.BookingDate.ToLocalTime().ToString("MMM dd, yyyy") · @booking.TimeSlot</td>
+                            <td class="text-end tc-tabular">₱@booking.TotalFee.ToString("N2")</td>
+                            <td><span class="tc-queue-status @StatusClass(booking.Status)"><span aria-hidden="true">@StatusIcon(booking.Status)</span>@booking.Status</span></td>
+                            <td>
+                                @if (IsTerminalStatus(booking.Status))
+                                {
+                                    <span class="tc-queue-readonly">@StatusIcon(booking.Status) @booking.Status</span>
+                                }
+                                else
+                                {
+                                    <form asp-action="UpdateBookingStatus" method="post" class="tc-queue-actions">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@booking.Id" />
+                                        @if (booking.Status == "Pending")
+                                        {
+                                            <button type="submit" name="status" value="Confirmed" class="tc-queue-action-primary">Confirm</button>
+                                        }
+                                        else if (booking.Status == "Confirmed")
+                                        {
+                                            <button type="submit" name="status" value="Completed" class="tc-queue-action-success">Check-In Done</button>
+                                        }
+                                        <button type="submit" name="status" value="Cancelled" class="tc-queue-action-cancel">Cancel</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    <tr class="tc-queue-no-results" hidden><td colspan="6">No studio sessions match these filters.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</section>
+
+@section Scripts {
+    <script>
+        (() => {
+            const instrumentSelect = document.getElementById("instrumentId");
+            const quantityInput = document.getElementById("quantity");
+            const totalOutput = document.getElementById("tc-pos-total");
+            const stockNote = document.getElementById("tc-pos-stock-note");
+            const updateTotal = () => {
+                const selected = instrumentSelect.selectedOptions[0];
+                const price = Number(selected.dataset.price || 0);
+                const stock = Number(selected.dataset.stock || 0);
+                quantityInput.max = Math.max(1, stock);
+                if (stock > 0 && Number(quantityInput.value) > stock) quantityInput.value = stock;
+                stockNote.textContent = stock > 0 ? `${stock} units currently available` : "Select an instrument to see current stock.";
+                totalOutput.textContent = `₱${(price * Math.max(0, Number(quantityInput.value) || 0)).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            };
+            instrumentSelect.addEventListener("change", updateTotal);
+            quantityInput.addEventListener("input", updateTotal);
+            updateTotal();
+
+            const statusMatches = (filter, status) => {
+                if (filter === "all") return true;
+                if (filter === "active") return ["pending", "approved", "confirmed"].includes(status);
+                if (filter === "approved-confirmed") return ["approved", "confirmed"].includes(status);
+                return status === filter;
+            };
+            const updateQueue = group => {
+                const search = group.querySelector("[data-search]").value.trim().toLocaleLowerCase();
+                const status = group.querySelector("[data-status]").value;
+                const section = group.closest(".tc-staff-card");
+                const rows = [...section.querySelectorAll("[data-queue-row]")];
+                let visible = 0;
+                rows.forEach(row => {
+                    const match = row.dataset.searchValue.toLocaleLowerCase().includes(search)
+                        && statusMatches(status, row.dataset.statusValue);
+                    row.hidden = !match;
+                    if (match) visible++;
+                });
+                const emptyRow = section.querySelector(".tc-queue-empty");
+                const noResults = section.querySelector(".tc-queue-no-results");
+                if (emptyRow) emptyRow.hidden = rows.length > 0;
+                if (noResults) noResults.hidden = rows.length === 0 || visible > 0;
+                group.querySelector(".tc-queue-result-count").textContent = `${visible} ${visible === 1 ? "record" : "records"}`;
+            };
+            const filterGroups = [...document.querySelectorAll("[data-queue-filter]")];
+            filterGroups.forEach(group => {
+                group.addEventListener("input", () => updateQueue(group));
+                group.addEventListener("change", () => updateQueue(group));
+                updateQueue(group);
+            });
+
+            document.querySelectorAll("[data-staff-kpi]").forEach(card => {
+                card.addEventListener("click", () => {
+                    const type = card.dataset.staffKpi;
+                    if (type === "active") {
+                        const target = document.querySelector(card.getAttribute("href"));
+                        const status = target?.querySelector("[data-status]");
+                        if (status) {
+                            status.value = "active";
+                            status.dispatchEvent(new Event("change", { bubbles: true }));
+                        }
+                    } else if (type === "stock") {
+                        window.setTimeout(() => instrumentSelect.focus({ preventScroll: true }), 350);
+                    }
+                });
+            });
+        })();
+    </script>
+}

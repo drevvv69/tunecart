@@ -1,0 +1,163 @@
+@model TuneCartASP.Models.InstrumentInputModel
+@{
+    ViewData["Title"] = "Add Instrument";
+    var imagePaths = ViewBag.InstrumentImagePaths as string[] ?? ["/images/placeholder-instrument.svg"];
+}
+<partial name="_ManagerWorkspaceStyles" />
+
+<div class="tc-instrument-form-shell">
+    <div class="tc-instrument-form-header">
+        <h1>Add New Instrument</h1>
+        <a asp-action="ManageInventory">&larr; Back to Inventory</a>
+    </div>
+
+    <div class="tc-instrument-form-card">
+        <form asp-action="CreateInstrument" method="post" enctype="multipart/form-data">
+            @Html.AntiForgeryToken()
+            <div asp-validation-summary="All" class="tc-instrument-validation text-danger"></div>
+            <div class="tc-instrument-form-grid">
+                <div class="tc-instrument-form-fields">
+                    <div class="tc-instrument-field">
+                        <label asp-for="Name" class="form-label"></label>
+                        <input asp-for="Name" class="form-control" />
+                        <span asp-validation-for="Name" class="text-danger"></span>
+                    </div>
+
+                    <div class="tc-instrument-field-row">
+                        <div class="tc-instrument-field">
+                            <label asp-for="Brand" class="form-label"></label>
+                            <input asp-for="Brand" class="form-control" />
+                            <span asp-validation-for="Brand" class="text-danger"></span>
+                        </div>
+                        <div class="tc-instrument-field">
+                            <label asp-for="Category" class="form-label"></label>
+                            <select asp-for="Category" class="form-select" required>
+                                <option value="">Select a category</option>
+                                @foreach (var category in TuneCartASP.Models.InstrumentCategories.All)
+                                {
+                                    <option value="@category">@category</option>
+                                }
+                            </select>
+                            <span asp-validation-for="Category" class="text-danger"></span>
+                        </div>
+                    </div>
+
+                    <div class="tc-instrument-field">
+                        <label asp-for="Description" class="form-label"></label>
+                        <textarea asp-for="Description" class="form-control" rows="2"></textarea>
+                        <span asp-validation-for="Description" class="text-danger"></span>
+                    </div>
+
+                    <div class="tc-instrument-field-row">
+                        <div class="tc-instrument-field">
+                            <label asp-for="Price" class="form-label">Price (₱)</label>
+                            <input asp-for="Price" type="number" step="0.01" min="0.01" class="form-control" />
+                            <span asp-validation-for="Price" class="text-danger"></span>
+                        </div>
+                        <div class="tc-instrument-field">
+                            <label asp-for="StockQuantity" class="form-label">Stock Quantity</label>
+                            <input asp-for="StockQuantity" type="number" min="0" class="form-control" />
+                            <span asp-validation-for="StockQuantity" class="text-danger"></span>
+                        </div>
+                    </div>
+
+                    <div class="tc-instrument-field-row">
+                        <div class="tc-instrument-field">
+                            <label asp-for="ListingMode" class="form-label">Availability</label>
+                            <select asp-for="ListingMode" class="form-select">
+                                <option value="SaleOnly">For sale</option>
+                                <option value="RentOnly">For rent / reservation</option>
+                                <option value="SaleAndRent">Both sale &amp; rent</option>
+                            </select>
+                            <span asp-validation-for="ListingMode" class="text-danger"></span>
+                        </div>
+                        <div class="tc-instrument-field">
+                            <label asp-for="DailyRentalRate" class="form-label">Daily Rental Rate (₱)</label>
+                            <input asp-for="DailyRentalRate" type="number" step="0.01" min="0.01" class="form-control" />
+                            <span asp-validation-for="DailyRentalRate" class="text-danger"></span>
+                        </div>
+                    </div>
+
+                    <div class="tc-instrument-field-row">
+                        <div class="tc-instrument-field">
+                            <label asp-for="OriginalPrice" class="form-label">Original Price (₱)</label>
+                            <input asp-for="OriginalPrice" type="number" step="0.01" min="0.01" class="form-control" />
+                            <span asp-validation-for="OriginalPrice" class="text-danger"></span>
+                        </div>
+                        <div class="tc-instrument-field">
+                            <label asp-for="DiscountPercent" class="form-label">Discount (%)</label>
+                            <input asp-for="DiscountPercent" type="number" min="0" max="100" class="form-control" />
+                            <span asp-validation-for="DiscountPercent" class="text-danger"></span>
+                        </div>
+                    </div>
+
+                    <div class="tc-instrument-field">
+                        <label asp-for="WarrantyInfo" class="form-label">Warranty</label>
+                        <input asp-for="WarrantyInfo" class="form-control" />
+                        <span asp-validation-for="WarrantyInfo" class="text-danger"></span>
+                    </div>
+                </div>
+
+                <aside class="tc-instrument-form-media">
+                    <div class="tc-instrument-preview">
+                        <img id="mainImagePreview" src="@Url.Content(Model.ImagePath)" alt="Instrument image preview" />
+                    </div>
+                    <div class="tc-instrument-field">
+                        <label asp-for="ImagePath" class="form-label">Preset image</label>
+                        <select asp-for="ImagePath" class="form-select" id="instrumentImagePath">
+                            @foreach (var imagePath in imagePaths)
+                            {
+                                <option value="@imagePath">@System.IO.Path.GetFileName(imagePath)</option>
+                            }
+                        </select>
+                        <span asp-validation-for="ImagePath" class="text-danger"></span>
+                    </div>
+                    <div class="tc-instrument-field">
+                        <label asp-for="MainImage" class="form-label">Or upload an image</label>
+                        <input asp-for="MainImage" type="file" accept=".jpg,.jpeg,.png,.webp" class="form-control tc-instrument-file" />
+                        <span class="form-text">Optional JPG, PNG, or WebP upload (up to 5 MB). An uploaded image takes priority.</span>
+                        <span asp-validation-for="MainImage" class="text-danger"></span>
+                    </div>
+                    <details class="tc-instrument-angle-details">
+                        <summary>Additional angle photos (optional)</summary>
+                        <div class="tc-instrument-field">
+                            <input asp-for="AngleImages" type="file" accept=".jpg,.jpeg,.png,.webp" multiple class="form-control tc-instrument-file" />
+                            <span class="form-text">Each photo must be 5 MB or smaller.</span>
+                            <span asp-validation-for="AngleImages" class="text-danger"></span>
+                        </div>
+                    </details>
+                    <button type="submit" class="btn btn-tc-yellow tc-instrument-save">Save Instrument</button>
+                    <a asp-action="ManageInventory" class="tc-instrument-cancel">Cancel</a>
+                </aside>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (() => {
+            const imageSelect = document.getElementById("instrumentImagePath");
+            const imageFile = document.getElementById("MainImage");
+            const preview = document.getElementById("mainImagePreview");
+            let previewUrl;
+            imageSelect.addEventListener("change", () => {
+                if (previewUrl) URL.revokeObjectURL(previewUrl);
+                previewUrl = undefined;
+                imageFile.value = "";
+                preview.src = imageSelect.value;
+            });
+            imageFile.addEventListener("change", () => {
+                if (previewUrl) URL.revokeObjectURL(previewUrl);
+                const file = imageFile.files?.[0];
+                if (file) {
+                    previewUrl = URL.createObjectURL(file);
+                    preview.src = previewUrl;
+                } else {
+                    preview.src = imageSelect.value;
+                }
+            });
+        })();
+    </script>
+}

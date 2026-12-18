@@ -1,0 +1,197 @@
+@model TuneCartASP.Models.ManagerDashboardViewModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Manager Dashboard";
+}
+<partial name="_ManagerWorkspaceStyles" />
+<style>
+    .tc-manager-kpi { min-height:150px; }
+    .tc-manager-kpi-label { color:#53606B; font-size:.8rem; font-weight:800; letter-spacing:.04em; text-transform:uppercase; }
+    .tc-manager-kpi-value { color:#131921; font-size:clamp(1.55rem,2.4vw,2.1rem); font-weight:800; line-height:1.2; overflow-wrap:anywhere; }
+    .tc-manager-chart { position:relative; height:260px; max-width:100%; padding:4px; }
+    .tc-manager-chart canvas { width:100% !important; height:100% !important; max-width:100%; }
+    @@media (max-width:575.98px) { .tc-manager-chart { height:260px; } }
+</style>
+
+<div class="container py-4">
+    <header class="tc-manager-heading d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
+        <div>
+            <span class="tc-manager-eyebrow">Manager workspace</span>
+            <h1 class="fw-bold mb-1">Dashboard &amp; analytics</h1>
+            <p class="mb-0 text-light opacity-75">Revenue, upcoming operations, and inventory health.</p>
+        </div>
+        <a asp-action="Reports" class="btn btn-tc-yellow text-nowrap">Export Printable Reports</a>
+    </header>
+
+    <section aria-label="Business key performance indicators">
+        <div class="row g-3">
+            <div class="col-12 col-sm-6 col-xl-3">
+                <article class="tc-card tc-manager-kpi h-100">
+                    <div class="tc-manager-kpi-label">Total instrument revenue</div>
+                    <div class="tc-manager-kpi-value tc-tabular mt-2">₱@Model.TotalInstrumentRevenue.ToString("N2")</div>
+                    <div class="small text-muted mt-2">Completed instrument sales</div>
+                </article>
+            </div>
+            <div class="col-12 col-sm-6 col-xl-3">
+                <article class="tc-card tc-manager-kpi h-100">
+                    <div class="tc-manager-kpi-label">Active &amp; upcoming studio bookings</div>
+                    <div class="tc-manager-kpi-value tc-tabular mt-2">@Model.ActiveUpcomingStudioBookings</div>
+                    <div class="small text-muted mt-2">Pending or confirmed from today</div>
+                </article>
+            </div>
+            <div class="col-12 col-sm-6 col-xl-3">
+                <article class="tc-card tc-manager-kpi h-100">
+                    <div class="tc-manager-kpi-label">Pending &amp; active reservations</div>
+                    <div class="tc-manager-kpi-value tc-tabular mt-2">@Model.PendingActiveReservations</div>
+                    <div class="small text-muted mt-2">Pending or approved</div>
+                </article>
+            </div>
+            <div class="col-12 col-sm-6 col-xl-3">
+                <article class="tc-card tc-manager-kpi h-100">
+                    <div class="tc-manager-kpi-label">Low-stock alerts</div>
+                    <div class="tc-manager-kpi-value tc-tabular mt-2">@Model.LowStockAlerts</div>
+                    <div class="small text-muted mt-2">Instruments with 2 or fewer units</div>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <section class="mt-4" aria-label="Revenue and inventory analytics">
+        <div class="row g-3">
+            <div class="col-12 col-xl-7">
+                <article class="tc-card h-100">
+                    <div class="d-flex align-items-center mb-3">
+                        <span class="tc-step-badge">01</span>
+                        <div>
+                            <h2 class="h5 fw-bold mb-0">Sales &amp; studio revenue trend</h2>
+                            <p class="small text-muted mb-0">Monthly totals over the latest 12 months</p>
+                        </div>
+                    </div>
+                    <div class="tc-manager-chart">
+                        <canvas id="revenueChart" role="img" aria-label="Monthly instrument sales and completed studio booking revenue"></canvas>
+                    </div>
+                </article>
+            </div>
+            <div class="col-12 col-xl-5">
+                <article class="tc-card h-100">
+                    <div class="d-flex align-items-center mb-3">
+                        <span class="tc-step-badge">02</span>
+                        <div>
+                            <h2 class="h5 fw-bold mb-0">Inventory by category</h2>
+                            <p class="small text-muted mb-0">Available stock units across instrument categories</p>
+                        </div>
+                    </div>
+                    <div class="tc-manager-chart">
+                        <canvas id="inventoryChart" role="img" aria-label="Instrument stock distribution by category"></canvas>
+                        <p id="inventoryChartEmpty" class="text-muted text-center mt-4" hidden>No inventory has been added yet.</p>
+                    </div>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <section class="tc-card mt-4" aria-labelledby="manager-tools-heading">
+        <div class="d-flex align-items-center mb-3">
+            <span class="tc-step-badge">03</span>
+            <h2 id="manager-tools-heading" class="h5 fw-bold mb-0">Quick actions</h2>
+        </div>
+        <div class="d-flex flex-wrap gap-3">
+            <a asp-action="ManageInventory" class="btn btn-tc-yellow text-nowrap">Manage Inventory</a>
+            <a asp-action="ManageStudioRooms" class="btn btn-outline-dark px-4 py-2 text-nowrap">Manage Studio Rooms</a>
+            <a asp-action="Reports" class="btn btn-outline-dark px-4 py-2 text-nowrap">Export Printable Reports</a>
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script>
+        (() => {
+            const revenueLabels = @Html.Raw(JsonSerializer.Serialize(Model.RevenueLabels));
+            const instrumentRevenue = @Html.Raw(JsonSerializer.Serialize(Model.InstrumentRevenue));
+            const studioRevenue = @Html.Raw(JsonSerializer.Serialize(Model.StudioRevenue));
+            const categoryLabels = @Html.Raw(JsonSerializer.Serialize(Model.InventoryCategoryLabels));
+            const categoryStock = @Html.Raw(JsonSerializer.Serialize(Model.InventoryCategoryStock));
+
+            if (typeof Chart === 'undefined') {
+                console.error('Chart.js did not load; manager analytics charts are unavailable.');
+                return;
+            }
+
+            new Chart(document.getElementById('revenueChart'), {
+                type: 'bar',
+                data: {
+                    labels: revenueLabels,
+                    datasets: [
+                        {
+                            type: 'bar',
+                            label: 'Instrument sales',
+                            data: instrumentRevenue,
+                            backgroundColor: '#F5B82E',
+                            borderRadius: 5
+                        },
+                        {
+                            type: 'line',
+                            label: 'Completed studio bookings',
+                            data: studioRevenue,
+                            borderColor: '#131921',
+                            backgroundColor: '#131921',
+                            pointBackgroundColor: '#131921',
+                            pointRadius: 3,
+                            tension: .3
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { callback: value => `₱${Number(value).toLocaleString('en-PH')}` } }
+                    },
+                    plugins: {
+                        legend: { position: 'bottom' },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                            position: 'nearest',
+                            callbacks: { label: context => `${context.dataset.label}: ₱${Number(context.parsed.y).toLocaleString('en-PH', { minimumFractionDigits: 2 })}` }
+                        }
+                    }
+                }
+            });
+
+            if (categoryLabels.length === 0) {
+                document.getElementById('inventoryChart').hidden = true;
+                document.getElementById('inventoryChartEmpty').hidden = false;
+                return;
+            }
+
+            new Chart(document.getElementById('inventoryChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: categoryLabels,
+                    datasets: [{
+                        label: 'Stock units',
+                        data: categoryStock,
+                        backgroundColor: ['#F5B82E', '#131921', '#53606B', '#D6A01C', '#87929C', '#EAEDED', '#232F3E'],
+                        borderColor: '#FFFFFF',
+                        borderWidth: 3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    layout: { padding: { top: 4, right: 12, bottom: 12, left: 12 } },
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { boxWidth: 10, boxHeight: 10, padding: 8, font: { size: 10 } }
+                        }
+                    },
+                    cutout: '56%'
+                }
+            });
+        })();
+    </script>
+}

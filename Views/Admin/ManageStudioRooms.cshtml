@@ -1,0 +1,161 @@
+@model IReadOnlyList<TuneCartASP.Models.StudioRoom>
+@{
+    ViewData["Title"] = "Studio Rooms";
+    var upcomingSessions = ViewData["UpcomingStudioSessions"] as int? ?? 0;
+    decimal? lowestHourlyRate = Model.Count > 0 ? Model.Min(room => room.HourlyRate) : null;
+    decimal? highestHourlyRate = Model.Count > 0 ? Model.Max(room => room.HourlyRate) : null;
+}
+<partial name="_ManagerWorkspaceStyles" />
+
+<section class="tc-studio-rooms-page" aria-labelledby="studio-rooms-heading">
+    <header class="tc-studio-toolbar">
+        <div class="tc-studio-page-title">
+            <h1 id="studio-rooms-heading">Studio Rooms</h1>
+            <p>Manage rehearsal spaces, hourly rates, and studio availability in Calapan City</p>
+        </div>
+        <div class="tc-studio-toolbar-actions">
+            <label class="visually-hidden" for="tc-studio-room-search">Search studio rooms</label>
+            <input id="tc-studio-room-search"
+                   class="tc-studio-search"
+                   type="search"
+                   placeholder="Search studio rooms..."
+                   autocomplete="off" />
+            <a asp-action="CreateStudioRoom" class="tc-studio-add-button">+ Add Studio Room</a>
+        </div>
+    </header>
+
+    @if (TempData["Success"] is string success)
+    {
+        <div class="alert alert-success" role="status">@success</div>
+    }
+    @if (TempData["Error"] is string error)
+    {
+        <div class="alert alert-danger" role="alert">@error</div>
+    }
+
+    <section class="tc-studio-kpis" aria-label="Studio operations overview">
+        <article class="tc-studio-kpi">
+            <span class="tc-studio-kpi-label">Active Studio Rooms</span>
+            <strong class="tc-studio-kpi-value">@Model.Count</strong>
+            <span class="tc-studio-kpi-note">@(Model.Count == 1 ? "Room available" : "Rooms available")</span>
+        </article>
+        <article class="tc-studio-kpi">
+            <span class="tc-studio-kpi-label">Hourly Rate Range</span>
+            @if (lowestHourlyRate.HasValue && highestHourlyRate.HasValue)
+            {
+                <strong class="tc-studio-kpi-value tc-studio-kpi-rate">
+                    ₱@lowestHourlyRate.Value.ToString("N0") – ₱@highestHourlyRate.Value.ToString("N0")
+                </strong>
+                <span class="tc-studio-kpi-note">per hour</span>
+            }
+            else
+            {
+                <strong class="tc-studio-kpi-value">—</strong>
+                <span class="tc-studio-kpi-note">No room rates yet</span>
+            }
+        </article>
+        <article class="tc-studio-kpi">
+            <span class="tc-studio-kpi-label">Upcoming Studio Sessions</span>
+            <strong class="tc-studio-kpi-value">@upcomingSessions</strong>
+            <span class="tc-studio-status-pill @(Model.Count > 0 ? string.Empty : "is-unavailable")">
+                <span aria-hidden="true">●</span> @(Model.Count > 0 ? "Accepting Bookings" : "Add a room to accept bookings")
+            </span>
+        </article>
+    </section>
+
+    @if (Model.Count == 0)
+    {
+        <div class="tc-studio-empty-state">
+            <h2>No studio rooms yet</h2>
+            <p>Add your first room to make it available for studio bookings.</p>
+            <a asp-action="CreateStudioRoom" class="tc-studio-add-button">+ Add Studio Room</a>
+        </div>
+    }
+    else
+    {
+        <section class="tc-studio-card-grid" aria-label="Studio room inventory">
+            @foreach (var room in Model)
+            {
+                var roomImagePath = string.IsNullOrWhiteSpace(room.ImagePath) ? "/images/studio1.jpg" : room.ImagePath;
+                var roomImageSrc = Url.Content(roomImagePath.StartsWith("~/", StringComparison.Ordinal)
+                    ? roomImagePath
+                    : $"~{roomImagePath}");
+                var roomType = room.Name.Contains("booth", StringComparison.OrdinalIgnoreCase)
+                    ? "Soundproof Booth"
+                    : room.Name.Contains("record", StringComparison.OrdinalIgnoreCase)
+                        || room.Name.Contains("track", StringComparison.OrdinalIgnoreCase)
+                        ? "Rehearsal & Tracking"
+                        : room.Name.Contains("rehearsal", StringComparison.OrdinalIgnoreCase)
+                            || room.Name.Contains("band", StringComparison.OrdinalIgnoreCase)
+                            ? "Band Rehearsal"
+                            : "Calapan Showroom";
+
+                <article class="tc-studio-room-card"
+                         data-studio-room-card
+                         data-search="@($"{room.Name} {room.Description}")">
+                    <div class="tc-studio-card-image">
+                        <img src="@roomImageSrc"
+                             alt="@room.Name"
+                             loading="lazy"
+                             onerror="this.onerror=null;this.src='/images/auth-studio-bg.svg';" />
+                        <span class="tc-studio-active-badge"><span aria-hidden="true">●</span> Active</span>
+                        <span class="tc-studio-rate-badge">₱@room.HourlyRate.ToString("N0")/hr</span>
+                    </div>
+                    <div class="tc-studio-card-body">
+                        <h2>@room.Name</h2>
+                        <p class="tc-studio-description">
+                            @(string.IsNullOrWhiteSpace(room.Description) ? "Studio booking in Calapan City." : room.Description)
+                        </p>
+                        <div class="tc-studio-specs" aria-label="Room type">
+                            <span class="tc-studio-spec-chip">@roomType</span>
+                        </div>
+                    </div>
+                    <footer class="tc-studio-card-footer">
+                        <a asp-action="EditStudioRoom"
+                           asp-route-id="@room.Id"
+                           class="tc-studio-edit-button">Edit Details</a>
+                        <form asp-action="DeleteStudioRoom"
+                              asp-route-id="@room.Id"
+                              method="post"
+                              onsubmit="return confirm('Delete this studio room?');">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="tc-studio-delete-button">Delete</button>
+                        </form>
+                    </footer>
+                </article>
+            }
+        </section>
+        <p id="tc-studio-no-results" class="tc-studio-no-results" role="status" hidden>
+            No studio rooms match your search.
+        </p>
+    }
+</section>
+
+@section Scripts {
+    <script>
+        (() => {
+            const searchInput = document.getElementById("tc-studio-room-search");
+            const cards = Array.from(document.querySelectorAll("[data-studio-room-card]"));
+            const noResults = document.getElementById("tc-studio-no-results");
+
+            if (!searchInput || cards.length === 0 || !noResults) {
+                return;
+            }
+
+            searchInput.addEventListener("input", () => {
+                const query = searchInput.value.trim().toLocaleLowerCase();
+                let visibleCount = 0;
+
+                for (const card of cards) {
+                    const matches = (card.dataset.search || "").toLocaleLowerCase().includes(query);
+                    card.hidden = !matches;
+                    if (matches) {
+                        visibleCount++;
+                    }
+                }
+
+                noResults.hidden = visibleCount > 0;
+            });
+        })();
+    </script>
+}
